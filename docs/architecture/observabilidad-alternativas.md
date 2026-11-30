@@ -893,6 +893,18 @@ Por qué este orden:
   la primera duplica lo que ya existe y la segunda saca datos de clientes o añade mucha
   infraestructura. Se pueden citar en la memoria como alternativas valoradas.
 
+### 7.1 Cambios de esquema que implicaría (versión 6, a discutir)
+
+La versión 5 ya existe en `main` (relecturas de ráfagas, `conversation_checks`).
+
+- `processing_runs`: `code_version`, `config_hash`, `faq_version`.
+- `model_calls`: `prompt_version`, parámetros (`temperature`, `seed` si el proveedor lo admite).
+- Nuevas: `config_snapshots`, `component_heartbeats`, `health_samples`, `alerts`;
+  `model_call_payloads` con `capture_mode`, `template_hash`, fragmentos, `message_ids`,
+  parámetros, respuesta y `prompt_hash` (4.8); `prompt_templates` y `faq_chunk_snapshots`
+  (4.8.3); `outbound_queue` (con el envío).
+- `inbound_queue`: `next_attempt_at`.
+
 ### 7.2 Decisión: pila del MVP (2026-11-30)
 
 > **Estado:** decidido por Fernando para el MVP; pendiente del visto bueno de Dani y Víctor
@@ -933,18 +945,6 @@ Descartadas para el MVP: **solo Grafana leyendo SQLite** (un servicio más que p
 plugin necesita escribir el `-shm` de WAL y se solapa con `platform/`) y **la pila completa**
 (cuatro servicios para dos personas y decenas de mensajes al día). La ampliación después del
 MVP se describe en `docs/mejoras/observabilidad-post-mvp.md`.
-
-### 7.1 Cambios de esquema que implicaría (versión 6, a discutir)
-
-La versión 5 ya existe en `main` (relecturas de ráfagas, `conversation_checks`).
-
-- `processing_runs`: `code_version`, `config_hash`, `faq_version`.
-- `model_calls`: `prompt_version`, parámetros (`temperature`, `seed` si el proveedor lo admite).
-- Nuevas: `config_snapshots`, `component_heartbeats`, `health_samples`, `alerts`;
-  `model_call_payloads` con `capture_mode`, `template_hash`, fragmentos, `message_ids`,
-  parámetros, respuesta y `prompt_hash` (4.8); `prompt_templates` y `faq_chunk_snapshots`
-  (4.8.3); `outbound_queue` (con el envío).
-- `inbound_queue`: `next_attempt_at`.
 
 ---
 
