@@ -91,9 +91,9 @@ Locales y multilingües, para no enviar mensajes de clientes a una API externa (
 - Todo en **CPU** (un portátil normal), por si el servidor no tiene GPU.
 - Para ver si una diferencia es real o ruido: comparación **pregunta a pregunta** contra BM25 con
   *bootstrap* (5000 remuestreos, intervalo de confianza del 95 %).
-- El script del experimento no está en el repo, porque necesita dependencias que el proyecto aún no
-  tiene (sentence-transformers y PyTorch). Se ejecutó en un entorno aparte, importando el código de
-  `modules/rag/`.
+- El script del experimento no estaba en el repo, porque necesitaba dependencias que el proyecto aún
+  no tenía (sentence-transformers y PyTorch). Se ejecutó en un entorno aparte, importando el código de
+  `modules/rag/`. Desde la implementación se reproduce con `python -m modules.rag.evaluate --mode`.
 
 ## Resultados
 
@@ -184,7 +184,8 @@ tocan en cuatro puntos:
 
 ## Pendiente
 
-- **Implementar** la búsqueda híbrida en `modules/rag/` (otra PR, con sus tests y la evaluación).
+- ~~**Implementar** la búsqueda híbrida en `modules/rag/`~~ Hecho (01-12-2026): ver
+  `docs/modules/rag.md`. La evaluación ya se ejecuta desde el repo y reproduce la tabla de arriba.
 - **Fijar el umbral de abstención.** Una prueba rápida con 20 mensajes inventados sin respuesta
   ("¿qué tiempo hace?", "jajaja vale") indica que el coseno de e5-small los separa de las preguntas
   reales, pero el margen es estrecho: las preguntas del conjunto dan una mediana de 0,881 (mínimo
