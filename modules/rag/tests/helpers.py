@@ -1,8 +1,12 @@
 """Small made-up guides, so the tests do not depend on the real help texts."""
 
+import math
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
+
+from modules.rag.search import _WORD, _fold
 
 BONOS = """\
 # Bonos de sesiones
@@ -62,3 +66,25 @@ class GuidesTestCase(unittest.TestCase):
         path = self.guides_dir / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+
+
+class FakeEmbedder:
+    """Stands in for e5 so the tests need no model: each word goes to one of
+    ``DIM`` slots (by a fixed hash), and the vector is normalised. Texts that
+    share words get a high cosine; texts that share none, 0."""
+
+    name = "fake"
+    DIM = 64
+
+    def embed_passages(self, texts):
+        return [self._vector(text) for text in texts]
+
+    def embed_query(self, text):
+        return self._vector(text)
+
+    def _vector(self, text):
+        vector = [0.0] * self.DIM
+        for word in _WORD.findall(_fold(text.lower())):
+            vector[zlib.crc32(word.encode()) % self.DIM] += 1.0
+        norm = math.sqrt(sum(x * x for x in vector)) or 1.0
+        return [x / norm for x in vector]

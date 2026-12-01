@@ -35,7 +35,13 @@ class Hit:
 
     chunk: Chunk
     score: float
-    """BM25 relevance: higher is better. Only comparable within the same search."""
+    """What the strategy orders by, higher is better: BM25, cosine or RRF.
+    Only comparable within the same search."""
 
     rank: int
     """Position in the results (1 = most relevant)."""
+
+    cosine: float | None = None
+    """Similarity in meaning between question and section (embeddings). Unlike
+    ``score``, it is comparable between questions: the "no answer" threshold
+    uses it. ``None`` with the ``bm25`` strategy."""
