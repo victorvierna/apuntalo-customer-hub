@@ -8,7 +8,8 @@ If it is not set, storage/apuntalo-marketing-platform.db is used.
 Relative paths are resolved against the repository root.
 
 Running it again on an existing database is safe: the schema version is
-stored in PRAGMA user_version and the schema is only applied once.
+stored in PRAGMA user_version and the schema is only applied once. The views
+(VIEWS) are recreated on every run, so changing one only needs this script.
 """
 
 import os
@@ -258,6 +259,67 @@ CREATE INDEX idx_blocks_active       ON blocks(person_id) WHERE status = 'active
 CREATE INDEX idx_blocks_proposed     ON blocks(created_at) WHERE status = 'proposed';
 """
 
+# Health and business views (docs/architecture/database.md, section 10, and
+# observabilidad-alternativas.md, 3.2). They hold no data, so they are not part of
+# SCHEMA_VERSION: every run of this script drops all the views and creates these.
+#
+# They return facts (counts, dates), never thresholds or the current time: what
+# counts as "too old" is decided by whoever reads them (SLOs are still open), and
+# they can be tested with fixed dates. Days are UTC days, like every date stored.
+VIEWS = """
+-- S3: queue per account. Every account appears, with zeros if it has nothing.
+CREATE VIEW v_queue_health AS
+SELECT a.id                                                 AS channel_account_id,
+       COUNT(q.id) FILTER (WHERE q.status = 'pending')     AS pending,
+       MIN(q.enqueued_at) FILTER (WHERE q.status = 'pending') AS oldest_pending_at,
+       COUNT(q.id) FILTER (WHERE q.status = 'failed')      AS failed
+FROM channel_accounts a
+LEFT JOIN inbound_queue q
+       ON q.channel_account_id = a.id AND q.status IN ('pending', 'failed')
+GROUP BY a.id;
+
+-- S4: accepted runs nobody has answered or handed off yet.
+CREATE VIEW v_open_runs AS
+SELECT id AS run_id, started_at
+FROM processing_runs
+WHERE gateway_result = 'accepted' AND finished_at IS NULL;
+
+-- S2: finished runs per day (when they started) and outcome.
+CREATE VIEW v_runs_daily AS
+SELECT substr(started_at, 1, 10) AS day, outcome, COUNT(*) AS runs
+FROM processing_runs
+WHERE finished_at IS NOT NULL
+GROUP BY day, outcome;
+
+-- S9: assistant replies without FAQ behind them. Must always be empty.
+CREATE VIEW v_ungrounded_replies AS
+SELECT r.id AS run_id, r.reply_message_id, r.finished_at
+FROM processing_runs r
+WHERE r.outcome = 'replied' AND r.action = 'answer'
+  AND NOT EXISTS (SELECT 1 FROM faq_retrievals f WHERE f.run_id = r.id);
+
+-- S7 + S8: model calls per day and model. cost_micros is NULL if no call of
+-- that group has a cost.
+CREATE VIEW v_model_calls_daily AS
+SELECT substr(created_at, 1, 10)                       AS day,
+       provider,
+       model,
+       COUNT(*)                                        AS calls,
+       COUNT(*) FILTER (WHERE status = 'error')        AS errors,
+       COUNT(*) FILTER (WHERE status = 'timeout')      AS timeouts,
+       SUM(is_fallback)                                AS fallbacks,
+       CAST(round(AVG(latency_ms)) AS INTEGER)         AS avg_latency_ms,
+       SUM(cost_micros)                                AS cost_micros
+FROM model_calls
+GROUP BY day, provider, model;
+
+-- S10: handoffs to a person per day and reason.
+CREATE VIEW v_handoffs_daily AS
+SELECT substr(created_at, 1, 10) AS day, reason, COUNT(*) AS handoffs
+FROM handoffs
+GROUP BY day, reason;
+"""
+
 
 def get_db_path() -> Path:
     path = Path(os.environ.get("DATABASE_PATH", DEFAULT_DB_PATH))
@@ -286,7 +348,8 @@ def init_db(db_path: Path) -> None:
 
         current = conn.execute("PRAGMA user_version").fetchone()[0]
         if current == SCHEMA_VERSION:
-            print(f"Database already at schema version {current}: {db_path}")
+            _recreate_views(conn)
+            print(f"Database already at schema version {current}, views updated: {db_path}")
             return
         if current != 0:
             # There are no migrations yet: older versions only exist in local
@@ -300,11 +363,22 @@ def init_db(db_path: Path) -> None:
 
         # All or nothing: if any statement fails, no table is created.
         conn.executescript(
-            f"BEGIN;\n{SCHEMA}\nPRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;"
+            f"BEGIN;\n{SCHEMA}\n{VIEWS}\nPRAGMA user_version = {SCHEMA_VERSION};\nCOMMIT;"
         )
         print(f"Database created (schema version {SCHEMA_VERSION}): {db_path}")
     finally:
         conn.close()
+
+
+def _recreate_views(conn: sqlite3.Connection) -> None:
+    """Drops every view in the database and creates those in VIEWS, in one transaction.
+
+    Dropping all of them, not only the ones in VIEWS, also removes views that
+    were renamed or deleted from the code.
+    """
+    existing = [row[0] for row in conn.execute("SELECT name FROM sqlite_schema WHERE type = 'view'")]
+    drops = "".join(f'DROP VIEW "{name}";\n' for name in existing)
+    conn.executescript(f"BEGIN;\n{drops}{VIEWS}\nCOMMIT;")
 
 
 def main() -> int:
