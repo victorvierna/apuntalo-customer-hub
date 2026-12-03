@@ -16,7 +16,7 @@
 |---|---|---|
 | Logs técnicos | JSON por stderr, contexto con `contextvars`, lista blanca de campos; archivos por proceso si se define `LOG_DIR` | 2.8 |
 | Salud | Latidos, muestras periódicas y un vigilante con alertas, todo en SQLite (M2) | 3.4 |
-| Reproducibilidad | Versiones selladas en cada run (P1) y grabación de prompts y respuestas en modo `full` durante 30 días (P2) | 4.3, 4.8 |
+| Reproducibilidad | Versiones selladas en cada run (P1) y grabación de prompts y respuestas durante 30 días (P2) | 4.3, 4.8 |
 | Paneles | Vistas SQL; semáforo en el dashboard de `platform/` cuando exista | 7.2 |
 
 Todo lo de abajo se apoya en esto sin reescribirlo.
@@ -121,13 +121,14 @@ importante: no se añade nada solo porque se pueda.
   comparación "observabilidad a medida frente a pila estándar" del TFG.
 - **Cuándo:** al final, cuando 3.1–3.3 estén en marcha.
 
-### 3.6 Modo de captura `edge`
+### 3.6 Grabar solo casos límite
 
 - **Qué aporta:** seguir aprendiendo de los casos difíciles (derivaciones, puntuación cerca del
   umbral, respuestas bloqueadas, errores, correcciones de Bárbara) sin guardar todas las
   conversaciones.
 - **Qué necesita:** el filtro de PII con modelo NER (`docs/mejoras/filtrado-pii.md`).
-- **Cuándo:** al salir del modo `full` (4.8.2). Hasta que exista, se sale a `off`.
+- **Cuándo:** cuando haya un flujo real de datos y el equipo dé por estable el sistema (4.8).
+  Hasta entonces se graban todas las llamadas.
 
 ### 3.7 Arnés de repetición y casos de regresión
 
@@ -168,7 +169,7 @@ autoalojadas: nunca en la nube, porque los mensajes de clientes saldrían a un t
 | 3 | `/metrics` + Prometheus (3.2) | 1 | Proceso permanente |
 | 4 | Alertas y SLO en Grafana (3.4) | 0 | 1–3 y SLO decididos |
 | 5 | Arnés de repetición y casos de regresión (3.7) | 0 | Grabaciones (4.8) |
-| 6 | Modo `edge` (3.6) | 0 | Filtro de PII con NER |
+| 6 | Grabar solo casos límite (3.6) | 0 | Filtro de PII con NER |
 | 7 | Inyección de fallos (3.8) | 0 | Pilar 4 implementado |
 | 8 | OpenTelemetry + Tempo (3.5) | 1 | 1–3 en marcha |
 

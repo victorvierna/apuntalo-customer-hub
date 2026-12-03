@@ -18,9 +18,9 @@ necesita tal cual, hay otros sitios por los que se pueden propagar datos persona
 | Dónde | Cómo llegan | Qué pasa hoy (MVP) |
 |---|---|---|
 | **Logs técnicos** | Mensajes y trazas de excepciones (sección 2) | Se registran completos: riesgo aceptado en 2.8.6 c |
-| **Grabaciones de prompts y respuestas** (modo `full`) | La respuesta cruda del modelo puede repetir datos ("Hola Laura…") | Sin filtrar, con TTL |
+| **Grabaciones de prompts y respuestas** | La respuesta cruda del modelo puede repetir datos ("Hola Laura…") | Sin filtrar, con TTL |
 | **Proveedores de modelos** (API externa) | Cada prompt lleva el mensaje del cliente | Se envía sin filtrar |
-| **Casos límite conservados** (modo `edge`, futuro) | Grabaciones que se guardan mucho tiempo | Aún no existe |
+| **Casos límite conservados** (futuro) | Grabaciones que se guardan mucho tiempo | Aún no existe |
 
 Durante el MVP esto se cubre con TTL, acceso de una sola persona y la lista blanca de campos
 en los logs. Esta mejora añade un **filtro de PII** para reducir la exposición.
@@ -170,7 +170,7 @@ Por qué no entra ya en los logs:
 
 Plan:
 
-1. Cuando haya grabaciones que conservar (modo `edge`), se evalúan **Presidio con spaCy
+1. Cuando haya grabaciones que conservar (solo casos límite), se evalúan **Presidio con spaCy
    pequeño, GLiNER y solo regex** con mensajes reales etiquetados a mano, como en la `0002`.
    Se mide cuántos datos detecta cada uno (lo más importante: no dejarse ninguno), cuánto tapa
    de más y cuánto tarda.
@@ -183,11 +183,11 @@ un tercero (mismo criterio que la `0002`).
 
 ### 3.5 Grabaciones de prompts y respuestas
 
-- **Modo `full`** (puesta a punto, temporal, con TTL): el prompt se guarda como plantilla +
+- **Grabación de todas las llamadas** (lo decidido, con TTL de 30 días): el prompt se guarda como plantilla +
   referencias a `messages`, así que no copia el texto del cliente. La **respuesta del modelo**
   se filtra al guardarla. Consecuencia: la grabación ya no es la salida exacta; para
   reproducir (R-b) se compara texto filtrado con texto filtrado.
-- **Modo `edge`** (futuro): solo casos límite (derivaciones, puntuación cerca del umbral,
+- **Solo casos límite** (futuro, cuando el equipo dé por estable el sistema) (derivaciones, puntuación cerca del umbral,
   respuestas bloqueadas, errores, correcciones de Bárbara). Se graba todo durante 48–72 h y
   la limpieza conserva y seudonimiza los casos límite con las tres capas (`known`, `regex`,
   `ner`); el resto se borra.
@@ -247,7 +247,7 @@ no cubre:
 |---|---|
 | Equipo (código) | Retención de `messages` y de los resúmenes de tickets (`database.md`, decisión 2) |
 | Equipo (código) | Retención de las copias de seguridad (≤ la de `messages`) |
-| Equipo (código) | TTL de las grabaciones del modo `full` y criterio de salida |
+| Equipo (código) | Limpieza periódica que aplique el TTL de 30 días de las grabaciones |
 | Equipo (código) | Borrar todo lo de una persona cuando lo pida |
 | Equipo (código) | Limitar `docker logs` (`max-size`, `max-file`); `PRAGMA secure_delete` y `auto_vacuum` en SQLite |
 | Apúntalo | Base legal para guardar mensajes y usarlos en control de calidad |
@@ -265,5 +265,5 @@ no cubre:
 | 3 | Excepciones filtradas + logs raw de 72 h (3.1), sustituyendo a 2.8.6 c | Paso 2 y el trabajo de limpieza |
 | 4 | Respuestas del modelo filtradas en las grabaciones (3.5) | Paso 2 y las grabaciones |
 | 5 | Evaluación Presidio / GLiNER / regex y capa `ner` (3.4) | Gestor de dependencias decidido |
-| 6 | Modo `edge` con seudonimización (3.5) | Paso 5 |
+| 6 | Grabar solo casos límite, con seudonimización (3.5) | Paso 5 |
 | 7 | Filtrar antes de los modelos (3.6) | Paso 5 y acuerdo del equipo |

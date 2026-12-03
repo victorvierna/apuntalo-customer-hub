@@ -638,46 +638,29 @@ modelo, con interfaz para explorarlas y conjuntos de datos para evaluar.
 
 ### 4.8 Decisión: grabación de prompts y respuestas (2026-11-30)
 
-> **Estado:** decidido, salvo el máximo de 3 meses del criterio de salida, que se confirma con
-> Víctor. Se adopta **P1 + P2**; P3 y P4 se descartan (7). Viene del comentario de Víctor en la
-> PR #17: grabar prompts y respuestas completos para QA, solo mientras se pone a punto el
-> sistema, y estudiar después un modo que guarde solo casos límite anonimizados.
+> **Estado:** decidido. Se adopta **P1 + P2**; P3 y P4 se descartan (7). Viene del comentario
+> de Víctor en la PR #17: grabar prompts y respuestas completos para QA mientras se pone a
+> punto el sistema.
 
-#### 4.8.1 Modos de captura
+#### 4.8.1 Qué se graba y durante cuánto tiempo
 
-El modo se elige con la variable de entorno `CAPTURE_MODE` y cada grabación guarda con qué
-modo se hizo (columna `capture_mode`). Las tablas de procesamiento (`model_calls`,
-`routing_decisions`…) se guardan siempre, en cualquier modo: lo que cambia es si se guarda
-también el **contenido** de la llamada.
+Se graban **todas las llamadas a los modelos**: el prompt (4.8.2), los parámetros y la
+respuesta. Las tablas de procesamiento (`model_calls`, `routing_decisions`…) se guardan
+igualmente, como hasta ahora.
 
-| Modo | Qué se graba | Retención | Cuándo |
-|---|---|---|---|
-| `full` | Todas las llamadas | **30 días**, contados desde cada grabación | Puesta a punto. **Temporal** |
-| `edge` | Solo casos límite, seudonimizados | Más larga | Futuro: necesita el filtro de PII con modelo (`docs/mejoras/filtrado-pii.md`) |
-| `off` | Nada de contenido; solo las tablas de procesamiento | — | Al salir de `full` si `edge` aún no existe |
+- **Retención de 30 días**, contados desde cada grabación: las grabaciones no van filtradas,
+  así que el plazo es corto, pero permite comparar unas cuatro iteraciones semanales (antes y
+  después de cambiar un prompt, un umbral o una FAQ). La limpieza periódica borra cada día lo
+  que tiene más de 30 días. El TTL de `messages` (aún sin decidir) nunca puede ser menor,
+  porque las grabaciones dependen de esos mensajes (4.8.2).
+- **Volumen:** con el TTL, lo guardado se estabiliza en un mes de grabaciones: con unas 200
+  llamadas al día y plantilla + referencias, unos 12 MB.
+- **Sin modos ni criterio de salida.** No se programan modos alternativos ni límites de tiempo.
+  Cuando haya un flujo real de datos y el equipo dé por estable el sistema, decidirá el
+  siguiente paso, por ejemplo guardar solo casos límite
+  (`docs/mejoras/observabilidad-post-mvp.md`, 3.6).
 
-- **Retención de 30 días:** las grabaciones no van filtradas, así que el plazo es corto, pero
-  permite comparar unas cuatro iteraciones semanales (antes y después de cambiar un prompt, un
-  umbral o una FAQ). La limpieza periódica borra cada día lo que tiene más de 30 días. El TTL
-  de `messages` (aún sin decidir) nunca puede ser menor, porque las grabaciones dependen de
-  esos mensajes (4.8.3).
-- **Volumen:** con el TTL, lo guardado se estabiliza en un mes de grabaciones. Con unas 200
-  llamadas al día y plantilla + referencias son unos 12 MB; no es un criterio de salida.
-
-#### 4.8.2 Criterio de salida del modo `full`
-
-Sin un criterio, "temporal" acaba siendo permanente:
-
-- **Se sale por saturación de información:** cuando la revisión semanal de una muestra de
-  respuestas lleve **2 semanas sin tipos de error nuevos**, seguir grabando todo ya no enseña
-  nada.
-- **Como máximo, 3 meses** desde que empiece a funcionar con clientes reales (pendiente de
-  confirmar con Víctor).
-- Si se llega al máximo sin saturación, **el equipo decide de forma explícita** si se prolonga,
-  por cuánto y por qué, y lo deja escrito.
-- Se sale a `edge` si ya existe; si no, a `off`.
-
-#### 4.8.3 Cómo se guarda el prompt: plantilla + referencias
+#### 4.8.2 Cómo se guarda el prompt: plantilla + referencias
 
 En vez de copiar el prompt entero, se guarda con qué piezas se montó:
 
@@ -875,10 +858,10 @@ Una propuesta por fases que empieza sin dependencias y deja abierto el camino al
 
 | Fase | Qué | Alternativas | Dependencias |
 |---|---|---|---|
-| **1. Base** | Fachada en `modules/observability/`; logs JSON con contexto y redacción por stderr (decidido, 2.8); sellado de versiones; grabación de prompts y respuestas en modo `full` en cuanto haya llamadas a modelos (decidido, 4.8); clasificación de errores y espera exponencial en la cola | L1 + P1 + P2 + 5.3 | Ninguna |
+| **1. Base** | Fachada en `modules/observability/`; logs JSON con contexto y redacción por stderr (decidido, 2.8); sellado de versiones; grabación de prompts y respuestas en cuanto haya llamadas a modelos (decidido, 4.8); clasificación de errores y espera exponencial en la cola | L1 + P1 + P2 + 5.3 | Ninguna |
 | **2. Salud** | Latidos, muestras periódicas, vigilante con alertas (correo/Telegram), `/healthz`, semáforo en el dashboard; SLI de 3.2 como vistas SQL | M2 | Ninguna |
 | **3. Resiliencia** | *Circuit breaker* para instagram-cli y modelos; bandeja de salida con reconciliación; supervisión en Docker; copias de la BD; batería de inyección de fallos | 5.4–5.7 | Ninguna |
-| **4. Reproducibilidad** | Arnés de repetición; casos de regresión desde producción; modo `edge` (la grabación en modo `full` se adelanta a la fase 1) | P2 | Ninguna |
+| **4. Reproducibilidad** | Arnés de repetición; casos de regresión desde producción; grabar solo casos límite (la grabación completa se adelanta a la fase 1) | P2 | Ninguna |
 | **5. Estándar (opcional)** | Cambiar la implementación de la fachada a OpenTelemetry y añadir colector + Grafana (Prometheus/Loki/Tempo) en `docker/`. Comparar con la fase 2 como experimento del TFG. Plan detallado en la sección 8 | L4 + M4 | Varias (consultar) |
 
 Por qué este orden:
@@ -900,9 +883,9 @@ La versión 5 ya existe en `main` (relecturas de ráfagas, `conversation_checks`
 - `processing_runs`: `code_version`, `config_hash`, `faq_version`.
 - `model_calls`: `prompt_version`, parámetros (`temperature`, `seed` si el proveedor lo admite).
 - Nuevas: `config_snapshots`, `component_heartbeats`, `health_samples`, `alerts`;
-  `model_call_payloads` con `capture_mode`, `template_hash`, fragmentos, `message_ids`,
+  `model_call_payloads` con `template_hash`, fragmentos, `message_ids`,
   parámetros, respuesta y `prompt_hash` (4.8); `prompt_templates` y `faq_chunk_snapshots`
-  (4.8.3); `outbound_queue` (con el envío).
+  (4.8.2); `outbound_queue` (con el envío).
 - `inbound_queue`: `next_attempt_at`.
 
 ### 7.2 Decisión: pila del MVP (2026-11-30)
@@ -924,8 +907,6 @@ Por qué:
 
 - **Mantenibilidad y eficiencia** (prioridades de Víctor): mientras se construye el
   end-to-end no se configura, actualiza ni vigila nada que no haga falta.
-- **Memoria:** si los SLM se ejecutan en local con Ollama (PR #21), cuatro servicios más
-  competirían con ellos en la misma máquina.
 - **No se tira nada después:** Alloy + Loki leen el stderr que ya existe (solo configuración);
   Prometheus necesita un endpoint `/metrics` que reutiliza las vistas SQL de salud; Grafana lee
   SQLite, Prometheus y Loki; OpenTelemetry cambia la implementación de la fachada.
@@ -1107,8 +1088,7 @@ App ──OTLP──> Alloy ──┬──> Prometheus  (receptor OTLP nativo d
 4. **Objetivos (SLO) concretos** de la tabla 3.2, en especial la frescura (S1), que depende
    del intervalo del lector (`gateway.md`, decisión abierta 1).
 5. ~~**¿Se graban los prompts y respuestas completos (P2)?**~~ **✅ (2026-11-30):** sí, en
-   modo `full` durante la puesta a punto, 30 días, con plantilla + referencias (4.8). Pendiente
-   de confirmar con Víctor el máximo de 3 meses.
+   todas las llamadas, 30 días, con plantilla + referencias (4.8).
 6. ~~**Nombre del módulo**~~ **✅ (2026-11-24):** renombrado a `modules/observability/` (ver 6.1).
 7. **Foco del TFG:** si el peso está en salud, en reproducibilidad o en resiliencia, para
    decidir qué fase se evalúa con más profundidad y con qué experimentos.
