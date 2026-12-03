@@ -1,9 +1,11 @@
 # Alternativas de diseño para logs, métricas de salud, reproducibilidad y resiliencia
 
-> **Estado:** estudio para revisión (borrador). El **pilar 1 (logs técnicos) está decidido**:
-> ver 2.8. El resto no es una decisión: lo que se elija irá a `docs/decisions/` cuando se haya
-> discutido.
-> **Fecha:** 2026-11-19 (actualizado el 2026-11-24 con las decisiones del logger)
+> **Estado:** estudio para revisión (borrador). Están decididos el **pilar 1 (logs técnicos)**,
+> en 2.8; la **grabación de prompts y respuestas**, en 4.8, y la **pila del MVP**, en 7.2. El
+> resto no es una decisión: lo que se elija irá a `docs/decisions/` cuando se haya discutido.
+> Lo previsto para después del MVP está en `docs/mejoras/`.
+> **Fecha:** 2026-11-19 (actualizado el 2026-11-24 con las decisiones del logger y el
+> 2026-11-30 con la grabación y la pila)
 > **Alcance:** cómo registra el sistema lo que hace (`modules/observability/`), cómo sabemos si está
 > sano, cómo se reproduce una decisión pasada y cómo aguanta los fallos. Cubre todos los
 > módulos del núcleo y el adaptador de Instagram. Quedan fuera el diseño del dashboard y la
@@ -574,7 +576,7 @@ Añadir a cada run (y a cada `model_call`) las versiones con las que se ejecutó
 | A favor | En contra |
 |---|---|
 | Muy barato (unas columnas y una tabla pequeña); sin datos personales nuevos. | Explica (R-a) pero no permite re-ejecutar (R-b) sin el contenido del modelo. |
-| Permite comparar métricas **entre versiones** (antes/después de cambiar un prompt). | Requiere cambio de esquema (versión 5). |
+| Permite comparar métricas **entre versiones** (antes/después de cambiar un prompt). | Requiere cambio de esquema (versión 6). |
 
 ### 4.4 Alternativa P2 — P1 + grabación de entradas/salidas de los modelos
 
@@ -633,6 +635,73 @@ modelo, con interfaz para explorarlas y conjuntos de datos para evaluar.
 | Datos personales nuevos | No | Sí | Sí | Sí (y fuera) |
 | Esfuerzo | Bajo | Medio | Muy alto | Medio + infraestructura |
 | Encaja con lo existente | Sí | Sí | No | Parcial |
+
+### 4.8 Decisión: grabación de prompts y respuestas (2026-11-30)
+
+> **Estado:** decidido. Se adopta **P1 + P2**; P3 y P4 se descartan (7). Viene del comentario
+> de Víctor en la PR #17: grabar prompts y respuestas completos para QA mientras se pone a
+> punto el sistema.
+
+#### 4.8.1 Qué se graba y durante cuánto tiempo
+
+Se graban **todas las llamadas a los modelos**: el prompt (4.8.2), los parámetros y la
+respuesta. Las tablas de procesamiento (`model_calls`, `routing_decisions`…) se guardan
+igualmente, como hasta ahora.
+
+- **Retención de 30 días**, contados desde cada grabación: las grabaciones no van filtradas,
+  así que el plazo es corto, pero permite comparar unas cuatro iteraciones semanales (antes y
+  después de cambiar un prompt, un umbral o una FAQ). La limpieza periódica borra cada día lo
+  que tiene más de 30 días. El TTL de `messages` (aún sin decidir) nunca puede ser menor,
+  porque las grabaciones dependen de esos mensajes (4.8.2).
+- **Volumen:** con el TTL, lo guardado se estabiliza en un mes de grabaciones: con unas 200
+  llamadas al día y plantilla + referencias, unos 12 MB.
+- **Sin modos ni criterio de salida.** No se programan modos alternativos ni límites de tiempo.
+  Cuando haya un flujo real de datos y el equipo dé por estable el sistema, decidirá el
+  siguiente paso, por ejemplo guardar solo casos límite
+  (`docs/mejoras/observabilidad-post-mvp.md`, 3.6).
+
+#### 4.8.2 Cómo se guarda el prompt: plantilla + referencias
+
+En vez de copiar el prompt entero, se guarda con qué piezas se montó:
+
+| Pieza | Qué guarda la grabación | Dónde está el texto | Datos personales |
+|---|---|---|---|
+| Prompt de sistema | `template_hash` | `prompt_templates`, una vez por hash | No |
+| Fragmentos de FAQ del RAG | Lista de hashes | `faq_chunk_snapshots`, una vez por hash | No |
+| Historial y mensajes de la ráfaga | `message_ids` | `messages`, donde ya estaban | Sí, solo ahí |
+| Parámetros | Modelo, temperatura, `max_tokens`… | La grabación | No |
+| Respuesta del modelo | El texto completo (no se puede reconstruir) | La grabación | Puede; caduca a los 30 días |
+| Prompt final | `prompt_hash` | — | No |
+
+Los hashes (SHA-256, `hashlib`) cumplen dos funciones:
+
+- **Identificar el contenido** (`template_hash`, fragmentos): el mismo texto da siempre el mismo
+  hash, así que se guarda una sola vez; si cambia una palabra, sale otro hash y la versión
+  anterior no se pisa. El `template_hash` hace además de versión del prompt (P1). Los
+  fragmentos se guardan por hash y no como un enlace porque, al editar `data/faqs/ayuda/`, el
+  RAG vuelve a trocear las guías y los fragmentos antiguos desaparecen.
+- **Verificar la reconstrucción** (`prompt_hash`): al reconstruir el prompt a partir de las
+  piezas se calcula su hash y se compara con el guardado. Si coinciden, el prompt es idéntico
+  letra por letra al que vio el modelo; si no (por ejemplo, porque cambió en el código cómo se
+  juntan las piezas), la herramienta avisa en vez de mostrar un prompt que el modelo nunca vio.
+
+| | Copia completa | **Plantilla + referencias** (elegida) |
+|---|---|---|
+| Implementación | Trivial | Función de reconstrucción con tests y dos tablas pequeñas |
+| Texto del cliente | Duplicado en cada grabación | Solo en `messages` (salvo la respuesta) |
+| Espacio | Prompt de sistema y FAQ repetidos en cada llamada | Cada pieza una vez |
+| Derecho de supresión | Buscar en todas las grabaciones | Borrar en `messages` y las respuestas que apuntan a esos mensajes |
+
+Consecuencias:
+
+- Si se borra un mensaje (p. ej. por una petición de supresión), sus grabaciones ya no se
+  pueden reconstruir. Es lo que se busca.
+- **La función que monta el prompt tiene que exponer las piezas que usó** para poder
+  guardarlas. Hay que acordarlo con quien escriba `models/` y `router/` antes de que exista
+  esa parte, por ejemplo con una interfaz del tipo
+  `capture(model_call_id, template, faq_chunks, message_ids, params, response)`.
+- Si los SLM se ejecutan en local (Ollama, PR #21), sus prompts no salen a ningún proveedor;
+  la cuestión de los contratos con proveedores queda para el LLM, si se usa por API.
 
 ---
 
@@ -789,10 +858,10 @@ Una propuesta por fases que empieza sin dependencias y deja abierto el camino al
 
 | Fase | Qué | Alternativas | Dependencias |
 |---|---|---|---|
-| **1. Base** | Fachada en `modules/observability/`; logs JSON con contexto y redacción por stderr (decidido, 2.8); sellado de versiones; clasificación de errores y espera exponencial en la cola | L1 + P1 + 5.3 | Ninguna |
+| **1. Base** | Fachada en `modules/observability/`; logs JSON con contexto y redacción por stderr (decidido, 2.8); sellado de versiones; grabación de prompts y respuestas en cuanto haya llamadas a modelos (decidido, 4.8); clasificación de errores y espera exponencial en la cola | L1 + P1 + P2 + 5.3 | Ninguna |
 | **2. Salud** | Latidos, muestras periódicas, vigilante con alertas (correo/Telegram), `/healthz`, semáforo en el dashboard; SLI de 3.2 como vistas SQL | M2 | Ninguna |
 | **3. Resiliencia** | *Circuit breaker* para instagram-cli y modelos; bandeja de salida con reconciliación; supervisión en Docker; copias de la BD; batería de inyección de fallos | 5.4–5.7 | Ninguna |
-| **4. Reproducibilidad** | Grabación de entradas/salidas de modelos con retención; arnés de repetición; casos de regresión desde producción | P2 | Ninguna |
+| **4. Reproducibilidad** | Arnés de repetición; casos de regresión desde producción; grabar solo casos límite (la grabación completa se adelanta a la fase 1) | P2 | Ninguna |
 | **5. Estándar (opcional)** | Cambiar la implementación de la fachada a OpenTelemetry y añadir colector + Grafana (Prometheus/Loki/Tempo) en `docker/`. Comparar con la fase 2 como experimento del TFG. Plan detallado en la sección 8 | L4 + M4 | Varias (consultar) |
 
 Por qué este orden:
@@ -807,19 +876,63 @@ Por qué este orden:
   la primera duplica lo que ya existe y la segunda saca datos de clientes o añade mucha
   infraestructura. Se pueden citar en la memoria como alternativas valoradas.
 
-### 7.1 Cambios de esquema que implicaría (versión 5, a discutir)
+### 7.1 Cambios de esquema que implicaría (versión 6, a discutir)
+
+La versión 5 ya existe en `main` (relecturas de ráfagas, `conversation_checks`).
 
 - `processing_runs`: `code_version`, `config_hash`, `faq_version`.
 - `model_calls`: `prompt_version`, parámetros (`temperature`, `seed` si el proveedor lo admite).
 - Nuevas: `config_snapshots`, `component_heartbeats`, `health_samples`, `alerts`;
-  `model_call_payloads` (fase 4); `outbound_queue` (con el envío).
+  `model_call_payloads` con `template_hash`, fragmentos, `message_ids`,
+  parámetros, respuesta y `prompt_hash` (4.8); `prompt_templates` y `faq_chunk_snapshots`
+  (4.8.2); `outbound_queue` (con el envío).
 - `inbound_queue`: `next_attempt_at`.
+
+### 7.2 Decisión: pila del MVP (2026-11-30)
+
+> **Estado:** decidido por Fernando para el MVP; pendiente del visto bueno de Dani y Víctor
+> (PR de esta actualización). Responde a la decisión abierta 1.
+
+**Durante el MVP no se añade ningún contenedor de observabilidad.**
+
+| Necesidad | Cómo se cubre en el MVP |
+|---|---|
+| Logs | JSON por stderr (2.8); se consultan con `docker logs \| jq` |
+| Salud | Latidos y muestras en SQLite y un vigilante que avisa por un canal sencillo (M2) |
+| Paneles | Las comprobaciones de salud como vistas SQL; un semáforo en el dashboard de `platform/` cuando exista |
+| Negocio | Las consultas de `database.md` sección 10 |
+| Grabaciones | Tablas en SQLite (4.8) |
+
+Por qué:
+
+- **Mantenibilidad y eficiencia** (prioridades de Víctor): mientras se construye el
+  end-to-end no se configura, actualiza ni vigila nada que no haga falta.
+- **No se tira nada después:** Alloy + Loki leen el stderr que ya existe (solo configuración);
+  Prometheus necesita un endpoint `/metrics` que reutiliza las vistas SQL de salud; Grafana lee
+  SQLite, Prometheus y Loki; OpenTelemetry cambia la implementación de la fachada.
+
+Condiciones para que la ampliación siga siendo así de barata:
+
+1. Al menos un proceso **permanente** que pueda servir `/metrics` (depende de cómo se arranquen
+   el lector y el gateway, `gateway.md` decisión abierta 1).
+2. Las comprobaciones de salud se escriben como **vistas SQL**, no como lógica suelta en Python.
+3. Nombres de métricas según las convenciones semánticas de OpenTelemetry desde el principio
+   (8.3).
+4. `docker logs` limitado (`max-size`, `max-file`): sin Loki, son la única copia y crecen sin
+   límite por defecto.
+5. Una sola fuente de alertas: cuando llegue Grafana, o avisa él o el vigilante, no los dos.
+
+Descartadas para el MVP: **solo Grafana leyendo SQLite** (un servicio más que proteger, el
+plugin necesita escribir el `-shm` de WAL y se solapa con `platform/`) y **la pila completa**
+(cuatro servicios para dos personas y decenas de mensajes al día). La ampliación después del
+MVP se describe en `docs/mejoras/observabilidad-post-mvp.md`.
 
 ---
 
 ## 8. Plan de implementación de la pila Grafana (camino hacia OpenTelemetry)
 
-Si se aprueba usar contenedores extra (decisión abierta 1), esta es la forma de montar
+**Después del MVP** (7.2; detalle de cada pieza en `docs/mejoras/observabilidad-post-mvp.md`),
+esta es la forma de montar
 Grafana + Prometheus + Loki sobre lo que ya hay, **con la misma forma que tendrá con
 OpenTelemetry**, para que la migración (fase 5) cambie solo cómo salen las señales de la app.
 
@@ -930,7 +1043,7 @@ receptor OTLP en su configuración, sin añadir ni quitar contenedores.
 | Atributos de recurso: `service.name`, `service.version` (hash de git), `deployment.environment` | Son los que OTel añade a cada señal; hoy van como etiquetas o campos del JSON. |
 | Alloy como colector desde el principio | El receptor OTLP se activa en su configuración. |
 | `span(...)` en la fachada aunque al principio solo mida duración y escriba un log | Cuando haya trazas, cada `span` ya marcado pasa a ser un tramo real. |
-| Columna `trace_id` reservada en `processing_runs` (esquema v5) | Saltar de una fila de la BD a su traza en Tempo. |
+| Columna `trace_id` reservada en `processing_runs` (esquema v6) | Saltar de una fila de la BD a su traza en Tempo. |
 
 ### 8.4 Migración a OTel (fase 5)
 
@@ -964,8 +1077,9 @@ App ──OTLP──> Alloy ──┬──> Prometheus  (receptor OTLP nativo d
 
 ## 9. Decisiones abiertas
 
-1. **¿Se permiten dependencias o contenedores extra para la observabilidad?** Condiciona
-   L2/L4 y M3/M4 y el plan de la sección 8. Si no, todo se queda en las fases 1–4.
+1. ~~**¿Se permiten dependencias o contenedores extra para la observabilidad?**~~ **✅
+   (2026-11-30, pendiente del visto bueno del equipo):** ninguno durante el MVP; la pila de la
+   sección 8 después (7.2).
 2. **¿Dónde se despliega?** (un VPS, una máquina de la oficina…). Afecta a cómo se hacen las
    copias de la BD. Ya no condiciona el logger: escribe siempre en stderr y, si se define
    `LOG_DIR`, también en archivos (2.8.4).
@@ -973,8 +1087,8 @@ App ──OTLP──> Alloy ──┬──> Prometheus  (receptor OTLP nativo d
    técnico, a Bárbara o a ambos, y para qué alertas?
 4. **Objetivos (SLO) concretos** de la tabla 3.2, en especial la frescura (S1), que depende
    del intervalo del lector (`gateway.md`, decisión abierta 1).
-5. **¿Se graban los prompts y respuestas completos (P2)?** Y con qué retención y
-   anonimización. Va ligado a la decisión abierta 2 de `database.md` (RGPD).
+5. ~~**¿Se graban los prompts y respuestas completos (P2)?**~~ **✅ (2026-11-30):** sí, en
+   todas las llamadas, 30 días, con plantilla + referencias (4.8).
 6. ~~**Nombre del módulo**~~ **✅ (2026-11-24):** renombrado a `modules/observability/` (ver 6.1).
 7. **Foco del TFG:** si el peso está en salud, en reproducibilidad o en resiliencia, para
    decidir qué fase se evalúa con más profundidad y con qué experimentos.
