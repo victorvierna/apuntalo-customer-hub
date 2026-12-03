@@ -2,7 +2,8 @@
 
 Usage (from the repo root)::
 
-    python -m modules.rag.evaluate
+    python -m modules.rag.evaluate                       # hybrid search (the one in use)
+    python -m modules.rag.evaluate --mode bm25           # or embeddings: compare strategies
     python -m modules.rag.evaluate --failures            # list the misses
     python -m modules.rag.evaluate --out storage/rag-eval.json
 
@@ -18,12 +19,13 @@ import argparse
 import json
 import posixpath
 import sys
+import time
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from modules.rag.search import GUIDES_DIR, REPO_ROOT, HelpIndex
+from modules.rag.search import DEFAULT_STRATEGY, GUIDES_DIR, REPO_ROOT, STRATEGIES, HelpIndex
 
 QUESTIONS = REPO_ROOT / "data" / "faqs" / "evaluacion-ayuda" / "preguntas.jsonl"
 CUTOFFS = (1, 3, 5)
@@ -90,13 +92,16 @@ def metrics(results: list[CaseResult]) -> dict[str, float]:
 
 
 def run(index: HelpIndex, cases: list[dict]) -> tuple[dict, list[CaseResult]]:
+    start = time.perf_counter()
     results = [evaluate_case(index, case) for case in cases]
+    elapsed = time.perf_counter() - start
     by_behaviour: dict[str, list[CaseResult]] = defaultdict(list)
     for result in results:
         by_behaviour[result.behaviour].append(result)
     report = {
         "all": metrics(results),
         "by_behaviour": {b: metrics(rs) for b, rs in sorted(by_behaviour.items())},
+        "ms_per_search": 1000 * elapsed / len(results) if results else 0.0,
     }
     return report, results
 
@@ -104,14 +109,18 @@ def run(index: HelpIndex, cases: list[dict]) -> tuple[dict, list[CaseResult]]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--questions", type=Path, default=QUESTIONS)
+    parser.add_argument("--mode", choices=STRATEGIES, default=DEFAULT_STRATEGY, help="search strategy")
     parser.add_argument("--failures", action="store_true", help="list questions whose guide is not in the top 3")
     parser.add_argument("--out", type=Path, help="write the full results as JSON (keep it out of git)")
     args = parser.parse_args(argv)
 
-    index = HelpIndex.load(GUIDES_DIR)
+    start = time.perf_counter()
+    index = HelpIndex.load(GUIDES_DIR, strategy=args.mode)
+    indexing = time.perf_counter() - start
     report, results = run(index, load_cases(args.questions))
 
     print(f"Guías: {len({c.article for c in index.chunks.values()})}, trozos: {len(index.chunks)}")
+    print(f"Búsqueda: {args.mode} · indexar: {indexing:.1f} s · {report['ms_per_search']:.1f} ms por búsqueda")
     _print_table(report)
 
     if args.failures:
@@ -127,13 +136,19 @@ def main(argv: list[str] | None = None) -> int:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
-            "retriever": "bm25-fts5",
+            "retriever": retriever_name(index),
             "report": report,
             "cases": [asdict(r) for r in results],
         }
         args.out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"\nResultados guardados en {args.out}")
     return 0
+
+
+def retriever_name(index: HelpIndex) -> str:
+    """``bm25``, or the strategy and its embedding model: results depend on both."""
+    name = index.strategy.name
+    return f"{name}:{index.embedder.name}" if index.embedder else name
 
 
 def _print_table(report: dict) -> None:

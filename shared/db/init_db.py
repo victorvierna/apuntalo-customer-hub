@@ -203,6 +203,7 @@ CREATE TABLE faq_retrievals (
   run_id   INTEGER NOT NULL REFERENCES processing_runs(id),
   faq_ref  TEXT NOT NULL,
   score    REAL,
+  cosine   REAL,
   rank     INTEGER NOT NULL
 ) STRICT;
 

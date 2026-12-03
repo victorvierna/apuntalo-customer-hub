@@ -56,9 +56,11 @@ necesite intervención humana se deriva a Bárbara (equipo de Apúntalo).
 - Crear la base de datos: `python shared/db/init_db.py` (solo usa la librería estándar).
 - Instalar dependencias: `uv sync` (añade `--group bench` para los benchmarks).
 - SLM locales: Ollama (`ollama serve`, `ollama pull <modelo>`).
-- Tests: `python -m unittest` desde la raíz del repo (usa `unittest`, de la librería estándar).
+- Tests: `uv run python -m unittest` desde la raíz del repo (usa `unittest`, de la librería estándar;
+  sin `uv run` se salta el test que carga el modelo de embeddings).
 - Instalar instagram-cli con nuestro parche: `modules/channels/instagram/install.sh`.
-- Evaluar la búsqueda del RAG: `python -m modules.rag.evaluate` (`--failures` para ver los fallos).
+- Evaluar la búsqueda del RAG: `uv run python -m modules.rag.evaluate` (`--mode bm25|embeddings|hybrid`,
+  `--failures` para ver los fallos).
 - Criba de SLM del enrutador: `python -m modules.router.benchmark.criba_slm` (necesita `ollama serve`).
 - TODO: el resto (instalación, ejecución) está pendiente. No inventes esos comandos.
 

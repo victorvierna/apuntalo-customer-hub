@@ -291,7 +291,8 @@ correcto es que haya acabado en `handoff`.
 | `id` | INTEGER PK | Identificador interno. |
 | `run_id` | FK → `processing_runs` | Procesamiento al que pertenece la búsqueda. |
 | `faq_ref` | TEXT | Referencia a la FAQ dentro de `data/faqs/` (ruta o identificador). Es texto y no una FK porque las FAQ viven como archivos versionados, no en la BD. |
-| `score` | REAL, opcional | Relevancia devuelta por el buscador. Permite ajustar a partir de qué umbral se considera que "hay información". |
+| `score` | REAL, opcional | Puntuación con la que ordena el buscador (con la búsqueda híbrida, la de RRF). Solo es comparable dentro de una misma búsqueda. |
+| `cosine` | REAL, opcional | Parecido de significado entre el mensaje y la FAQ (coseno de los embeddings; 1 = mismo significado). Sí es comparable entre mensajes: es lo que usa el umbral de "no hay información", y guardarlo permite calibrarlo y simular otro umbral sin volver a buscar (decisión 0002). Vacío si se buscó solo por palabras. |
 | `rank` | INTEGER | Posición en los resultados (1 = más relevante). |
 
 ### 6.8 `users` — personas del equipo que usan el dashboard ⚠️ OPCIONAL / PENDIENTE DE REVISIÓN
@@ -774,6 +775,7 @@ CREATE TABLE faq_retrievals (
   run_id   INTEGER NOT NULL REFERENCES processing_runs(id),
   faq_ref  TEXT NOT NULL,
   score    REAL,
+  cosine   REAL,
   rank     INTEGER NOT NULL
 ) STRICT;
 

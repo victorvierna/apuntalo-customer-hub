@@ -3,9 +3,23 @@ name = "apuntalo-marketing-platform"
 version = "0.1.0"
 description = "Respuestas automáticas a los mensajes de Instagram de Apúntalo, con derivación a una persona"
 requires-python = ">=3.11"
-# Producción: vacío a propósito. Toda dependencia se consulta antes (AGENTS.md).
-dependencies = []
+# Producción. Toda dependencia se consulta antes (AGENTS.md).
+# sentence-transformers + torch: embeddings del RAG (decisión 0002).
+dependencies = [
+    "sentence-transformers>=6.3.0",
+    "torch>=2.15.0",
+]
 
 [dependency-groups]
 # Solo para los benchmarks del enrutador (no se instala en producción).
 bench = []
+
+# PyTorch solo en su versión CPU: e5-small va de sobra en CPU y la de CUDA pesa varios GB más
+# (docs/modules/rag.md). torch está en `dependencies` solo para poder fijar aquí su índice.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
