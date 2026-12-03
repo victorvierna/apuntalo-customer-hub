@@ -50,6 +50,8 @@ Ejemplo que acaba en Bárbara: "Quiero que me devolváis el dinero de la clase d
 | Social | SLM con otro prompt, sin RAG y sin dar datos | No hay nada que buscar |
 | Si falla e5 | Handoff | Sin e5 tampoco funciona el RAG |
 | Código | Propio, con piezas intercambiables | Fácil de mantener y permite probar las opciones del apartado 5 |
+| Historial en los modelos | El SLM y el LLM reciben la conversación anterior y responden al último mensaje | Sin contexto no se entienden preguntas como "¿y eso dónde está?" (2026-12-02) |
+| Historial en el RAG | Dos búsquedas, solo el último mensaje y el último más el anterior del cliente, fusionadas con RRF | El último mensaje sale en las dos, así que pesa más; si no se entiende solo, la búsqueda con contexto lo cubre. Juntar muchos mensajes en una búsqueda diluiría el último (2026-12-02) |
 
 ## 4. Las piezas
 
@@ -125,7 +127,9 @@ propuesta de guardar prompts y respuestas durante la puesta a punto (PR #17).
 - Gestor de dependencias (scikit-learn, SetFit), junto con la PR #17.
 - Cuándo se usa `deny`.
 - Esquema: añadir `social` y decidir dónde se guarda la confianza del SLM.
-- Cómo usar el historial en preguntas como "¿y el de inglés?".
+- Cuántos mensajes anteriores recibe el modelo: se decide con las conversaciones de Bárbara. Las
+  dos búsquedas del RAG se comprueban con las 104 preguntas del RAG (que no empeoren) y con los
+  casos de continuación de `data/faqs/evaluacion-enrutador/a-mano/` (que mejoren).
 - Con la cascada, el enrutador ya no decide de antemano entre SLM y LLM: `tier`, `complexity` y
   `decided_by = arbiter` de `RouteDecision` cambian de significado. Hay que actualizar
   `gateway.md` (sección 7) y `database.md`.
