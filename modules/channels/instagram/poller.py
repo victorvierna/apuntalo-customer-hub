@@ -32,12 +32,12 @@ How often the reader runs, and how it is started, is still open
 (``gateway.md``, open decision 1).
 """
 
-import logging
 import sqlite3
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from modules.observability import get_logger
 from shared.db.connection import to_db_time, transaction
 from shared.db.queue import (
     due_rechecks,
@@ -54,7 +54,7 @@ from shared.types.messages import ChannelConversation, ChannelMessage, Direction
 from .adapter import INBOX_MAX, InstagramAdapter
 from .errors import InstagramAuthError, InstagramCliError, InstagramCliNotFoundError
 
-logger = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 CONVERSATIONS_LIMIT = 20
 """Asked for in every pass. instagram-cli 2.1.0 returns at most 10 anyway."""
@@ -121,10 +121,10 @@ def poll_once(
     conversations = adapter.list_conversations(limit=CONVERSATIONS_LIMIT)
     if len(conversations) >= INBOX_MAX:
         result.inbox_full = True
-        logger.warning(
-            "Inbox of account %s returned %d conversations (the maximum); older ones may be missing.",
-            channel_account_id,
-            len(conversations),
+        log.warning(
+            "inbox returned the maximum of conversations; older ones may be missing",
+            account_id=channel_account_id,
+            conversations=len(conversations),
         )
 
     for conversation in conversations:
@@ -197,12 +197,14 @@ def _read_and_queue(
         messages, has_older = _read_back_to(adapter, conversation.external_id, anchor)
     except (InstagramAuthError, InstagramCliNotFoundError):
         raise
-    except InstagramCliError:
-        # One conversation failing does not stop the others.
-        logger.exception(
-            "Could not read conversation %s of account %s",
-            conversation.external_id,
-            channel_account_id,
+    except InstagramCliError as exc:
+        # One conversation failing does not stop the others, and the next pass
+        # retries it: an expected error, so no traceback (2.8.7).
+        log.warning(
+            "could not read conversation",
+            exc_info=exc,
+            account_id=channel_account_id,
+            conversation_external_id=conversation.external_id,
         )
         result.failed_conversations.append(conversation.external_id)
         with transaction(conn):
@@ -211,11 +213,11 @@ def _read_and_queue(
 
     if anchor is not None and has_older and not any(m.external_id == anchor for m in messages):
         result.gap_conversations.append(conversation.external_id)
-        logger.warning(
-            "Conversation %s of account %s: the last message we had is not in the %d pages read; messages may be lost.",
-            conversation.external_id,
-            channel_account_id,
-            MAX_PAGES,
+        log.warning(
+            "last known message not found in the pages read; messages may be lost",
+            account_id=channel_account_id,
+            conversation_external_id=conversation.external_id,
+            pages=MAX_PAGES,
         )
 
     flags = backfill_flags(messages, first_sync=first_sync, known=known)

@@ -10,12 +10,13 @@ The check looks for the ``// apuntalo:`` comments the patch adds to the
 library file. It only reads that file: it never runs instagram-cli.
 """
 
-import logging
 import shutil
 from enum import StrEnum
 from pathlib import Path
 
-logger = logging.getLogger(__name__)
+from modules.observability import get_logger
+
+log = get_logger(__name__)
 
 # File the patch changes, relative to the folder that holds ``node_modules``.
 PATCHED_FILE = Path(
@@ -64,15 +65,13 @@ def warn_if_send_patch_missing(executable: str) -> PatchStatus:
     """Logs a warning unless the patch is applied, and returns the status."""
     status = send_patch_status(executable)
     if status is PatchStatus.MISSING:
-        logger.warning(
+        log.warning(
             "instagram-cli is installed WITHOUT our send fix: Instagram may silently "
-            "drop sent messages (send_text still detects them). %s",
-            _INSTALL_HINT,
+            "drop sent messages (send_text still detects them). " + _INSTALL_HINT
         )
     elif status is PatchStatus.UNKNOWN:
-        logger.warning(
-            "Could not check whether our send fix is applied to '%s'. %s",
-            executable,
-            _INSTALL_HINT,
+        log.warning(
+            "Could not check whether our send fix is applied to instagram-cli. " + _INSTALL_HINT,
+            executable=executable,
         )
     return status

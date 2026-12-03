@@ -91,5 +91,13 @@ necesite intervención humana se deriva a Bárbara (equipo de Apúntalo).
 - No cambies estados, responsables ni fechas en Notion sin que te lo pidan.
 - Si no tienes acceso a Notion, dilo y pide a la persona que te pegue la tarea.
 
+## Logs
+- Cada módulo: `log = get_logger(__name__)` (de `modules.observability`), nunca `logging` directo.
+  Solo los puntos de entrada llaman a `setup_logging(componente)`.
+- Mensaje fijo y los datos en campos: `log.info("burst accepted", messages=3)`, nunca `f"... {username}"`.
+- Solo salen los campos de `ALLOWED_FIELDS` (`modules/observability/logs.py`); antes de añadir uno,
+  comprueba que nunca puede llevar datos de clientes. Diseño en
+  `docs/architecture/observabilidad-alternativas.md`, sección 2.8.
+
 ## Seguridad
 - Los secretos van en `env/` (o `.env`), jamás en el código como texto plano.
