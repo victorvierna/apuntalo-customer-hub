@@ -190,7 +190,7 @@ class PollerTest(PollerTestCase):
         self.adapter.add(THREAD_B, msg("b1", 0, thread_id=THREAD_B))
         self.adapter.failing[THREAD_A] = InstagramCliError("timeout")
 
-        with self.assertLogs("modules.channels.instagram.poller", "ERROR"):
+        with self.assertLogs("modules.channels.instagram.poller", "WARNING"):
             result = self.poll()
 
         self.assertEqual(result.failed_conversations, [THREAD_A])
@@ -204,7 +204,7 @@ class PollerTest(PollerTestCase):
         self.adapter.failing[THREAD_A] = InstagramCliError("timeout")
         self.adapter.now += QUIET_PERIOD
 
-        with self.assertLogs("modules.channels.instagram.poller", "ERROR"):
+        with self.assertLogs("modules.channels.instagram.poller", "WARNING"):
             result = run_due_rechecks(self.conn, self.adapter, self.account, self.adapter.clock)
 
         self.assertEqual(result.failed_conversations, [THREAD_A])

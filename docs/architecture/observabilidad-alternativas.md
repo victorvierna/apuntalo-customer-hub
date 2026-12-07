@@ -183,9 +183,10 @@ esquema: `processing_runs.started_at/finished_at`, `routing_decisions.latency_ms
 
 ### 2.8 Decisión: diseño del logger (cerrado el 2026-11-24)
 
-> **Estado:** decidido. Se elige **L1** (`logging` de la librería estándar con JSON propio),
-> sin dependencias. Esta sección recoge cada decisión de detalle y las alternativas que se
-> descartaron, para poder justificarlas en el TFG.
+> **Estado:** decidido e implementado en `modules/observability/logs.py`. Se elige **L1**
+> (`logging` de la librería estándar con JSON propio), sin dependencias. Esta sección recoge
+> cada decisión de detalle y las alternativas que se descartaron, para poder justificarlas en
+> el TFG.
 
 | # | Decisión | Elegido | Descartado |
 |---|---|---|---|
@@ -394,15 +395,24 @@ siempre indica algo que hay que mirar.
 
 ```python
 # Punto de entrada del gateway
-from modules.observability import setup_logging, log_context, log
+from modules.observability import get_logger, log_context, setup_logging
 
+log = get_logger(__name__)               # en cada módulo, como logging.getLogger(__name__)
 setup_logging("gateway")                 # dictConfig: JSON → stderr (+ LOG_DIR opcional)
 
 with log_context(account_id=1):
     log.info("worker started")
-    # {"ts": "...", "level": "INFO", "msg": "worker started", "account_id": 1,
-    #  "component": "gateway", "version": "bfa2c21"}
+    # {"ts": "...", "level": "INFO", "msg": "worker started", "logger": "__main__",
+    #  "component": "gateway", "version": "bfa2c21", "account_id": 1}
 ```
+
+En la implementación, cada módulo crea su logger con `get_logger(__name__)` en vez de importar
+un `log` común: así cada línea dice qué módulo la escribió (campo `logger`) y los tests pueden
+seguir usando `assertLogs("modules.gateway.worker")`. Un error esperado se registra con
+`log.warning("...", exc_info=exc)` (solo `error_type` y `error_message`) y uno inesperado con
+`log.exception("...")` dentro del `except` (además, la traza), como en la tabla de 2.8.7.
+`span(nombre, **campos)` abre un `log_context` con esos campos y, al terminar, escribe
+`"span finished"` con `span` y `duration_ms` (8.3).
 
 ---
 
