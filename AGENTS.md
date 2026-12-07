@@ -40,9 +40,9 @@ necesite intervención humana se deriva a Bárbara (equipo de Apúntalo).
     vacío. Documentado en `docs/modules/rag.md`.
   - `router/` — escoge el mejor modelo para contestar según la entrada.
 - `shared/` — código usado por 2 o más módulos: `config/`, `db/`, `types/`, `utils/`.
-  - `db/` — acceso a la base de datos SQLite: todo el SQL va aquí. `init_db.py` crea el esquema;
-    `connection.py` abre la conexión (`connect()`), agrupa escrituras (`transaction()`) y da el
-    formato de fechas (`to_db_time()`).
+  - `db/` — acceso a la base de datos SQLite: todo el SQL va aquí. `init_db.py` crea el esquema
+    y recrea las vistas de salud y negocio en cada ejecución; `connection.py` abre la conexión
+    (`connect()`), agrupa escrituras (`transaction()`) y da el formato de fechas (`to_db_time()`).
 - `storage/` — datos locales generados en ejecución, como la base de datos
   `apuntalo-marketing-platform.db`. Contiene datos reales de clientes: git lo ignora.
 

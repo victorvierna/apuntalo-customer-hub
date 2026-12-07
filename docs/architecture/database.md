@@ -853,6 +853,22 @@ CREATE INDEX idx_blocks_proposed     ON blocks(created_at) WHERE status = 'propo
 | Propuestas de bloqueo del enrutador y cuántas confirma Bárbara | `blocks` con `source = 'router'`, agrupado por `status` |
 | Personas que escriben por más de un canal o cuenta | `contacts` agrupado por `person_id`, o `conversations` con distinto `channel_account_id` por persona |
 
+**Vistas (2026-12-03).** Las métricas que no dependen del enrutador ya son vistas SQL
+(`VIEWS` en `shared/db/init_db.py`), junto con las comprobaciones de salud de
+`observabilidad-alternativas.md` (3.2):
+
+| Vista | Qué devuelve |
+|---|---|
+| `v_queue_health` | Por cuenta: mensajes pendientes, desde cuándo espera el más antiguo y filas `failed` |
+| `v_open_runs` | Runs aceptados que nadie ha contestado ni derivado |
+| `v_runs_daily` | Runs terminados por día y resultado (de aquí sale el % resuelto por el asistente) |
+| `v_ungrounded_replies` | Respuestas del asistente sin FAQ que las respalden; tiene que estar siempre vacía |
+| `v_model_calls_daily` | Llamadas a modelos por día y modelo: errores, *timeouts*, *fallbacks*, latencia media y coste |
+| `v_handoffs_daily` | Derivaciones por día y motivo |
+
+Devuelven hechos (cuentas y fechas), nunca umbrales ni la hora actual, y los días son días UTC.
+Las que faltan, y qué necesita cada una, están en `docs/mejoras/vistas-pendientes.md`.
+
 ## 11. Versión mínima para el primer sprint
 
 Si se quiere empezar con menos tablas:
@@ -879,6 +895,9 @@ se basa en una FAQ.
     `python shared/db/init_db.py`, solo usa la librería estándar de Python y se puede
     ejecutar varias veces sin problema: guarda la versión del esquema en
     `PRAGMA user_version` y solo lo aplica una vez.
+  - **Las vistas no cuentan como versión del esquema.** No guardan datos, así que cada
+    ejecución de `init_db.py` borra todas las vistas y crea las de `VIEWS`. Para cambiar una
+    vista basta con editarla y volver a ejecutar el script, sin borrar la base de datos.
   - **Versión actual del esquema: 5.**
     - La versión 2 añadió `people` y `blocks`, enlazó `contacts` con `people` y añadió
       `blocked_contact` a `processing_runs.gateway_result`.

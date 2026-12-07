@@ -469,6 +469,10 @@ WHERE r.outcome = 'replied' AND r.action = 'answer'
   AND NOT EXISTS (SELECT 1 FROM faq_retrievals f WHERE f.run_id = r.id);
 ```
 
+> **Implementado (2026-12-03):** S2, S3, S4, S9, S7 (sin el percentil 95), S8 y los datos de S10
+> son vistas en `shared/db/init_db.py` (`VIEWS`; lista en `database.md`, sección 10). Lo que
+> falta está en `docs/mejoras/vistas-pendientes.md`.
+
 Algunas señales **no salen del esquema actual** (S5, S6, S11 y la parte de envío de S1):
 hay que empezar a registrarlas.
 
@@ -1026,7 +1030,7 @@ receptor OTLP en su configuración, sin añadir ni quitar contenedores.
      **De momento no es un problema**: es una herramienta de *backoffice* administrada por
      una sola persona y los datos no los manejan varias personas. Si eso cambia (más
      usuarios, acceso externo), conviene que los paneles consulten solo **vistas agregadas**
-     (`v_cost_daily`, `v_handoff_reasons`…) y revisarlo junto con la decisión de RGPD
+     (`v_model_calls_daily`, `v_handoffs_daily`…) y revisarlo junto con la decisión de RGPD
      (`database.md`, decisión abierta 2).
 5. **Paneles** (JSON versionado):
    1. **Salud:** RED + saturación de la cola; semáforo por componente (lector por cuenta,
