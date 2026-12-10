@@ -23,6 +23,7 @@ Orden y objetivos en `docs/architecture/enrutador-alternativas.md` (sección 5).
 |---|---|---|---|---|
 | 1 | Criba de SLM: 8 modelos, 20 preguntas | `enrutador/01-criba-slm/` | `python -m modules.router.benchmark.criba_slm` | Hecho (2026-11-26). Finalistas: qwen3.5:4b, ministral-3:3b, granite4:3b, gemma4:e2b |
 | 2 | SLM finalistas: calidad, confianza y % que va al LLM | `enrutador/02-slm-finalistas/` | `slm_generar`, `slm_juzgar`, `slm_analizar` | En marcha (v1, preguntas de las guías) |
+| 2c | Qwen 3.8 27B frente a qwen3.5:4b, con el dataset revisado y el prompt v2 | `enrutador/03-qwen-27b/` | `slm_generar`, `slm_juzgar`, `slm_analizar` | Hecho (2026-12-03), por OpenRouter. Falta medirlo en local y decidir |
 | 2b | LLM candidatos: calidad en las preguntas difíciles, coste y umbral hacia Bárbara | — | — | Pendiente |
 | 3 | Clasificador de intención (A–D) | — | — | Pendiente (necesita el dataset) |
 | 4 | RAG con y sin datos | — | — | Pendiente |
