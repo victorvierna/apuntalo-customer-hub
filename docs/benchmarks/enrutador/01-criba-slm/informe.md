@@ -71,3 +71,11 @@ Con `gemma3:1b`, que no es candidato y se usó solo para probar el script: a "Vo
 vacaciones. ¿Se cancelan solas las citas?" respondió "Sí, al cerrar el día, se cancelan las citas"
 con `CONFIANZA: 1`. Es falso (la guía dice que hay que gestionarlas aparte). Es un ejemplo del
 problema que debe medir el benchmark completo: un SLM seguro de una respuesta equivocada.
+
+## Corrección (2026-11-30)
+
+La columna "Logprobs: sí" de `gemma4:e2b` es engañosa: con Ollama 0.40.7, Gemma 4 solo devuelve la
+probabilidad del **primer** token de la respuesta (el resto de modelos, la de todos). El script solo
+comprobaba que hubiera alguna. Consecuencia: para Gemma no se puede usar la probabilidad media de los
+tokens como confianza, salvo ejecutándolo con `llama-server` (ver `docs/decisions/0003-uv-y-ollama.md`).
+La verificación "¿está en los fragmentos? sí/no" sí funciona, porque solo necesita el primer token.
