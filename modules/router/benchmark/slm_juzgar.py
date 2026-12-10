@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from modules.rag.search import REPO_ROOT
-from modules.router.benchmark.slm_generar import GOLD, OUT_DIR
+from modules.router.benchmark.slm_generar import OUT_DIR, load_gold
 
 # Familia de cada SLM finalista, para que nadie se juzgue a sí mismo.
 SLM_FAMILY = {"qwen": "qwen", "gemma": "google", "ministral": "mistral", "granite": "ibm"}
@@ -139,8 +139,7 @@ def main() -> None:
     parser.add_argument("--dir", type=Path, default=OUT_DIR)
     args = parser.parse_args()
 
-    with open(GOLD, encoding="utf-8") as f:
-        gold = {q["id"]: q for q in map(json.loads, f)}
+    gold = load_gold()
     with open(args.dir / "respuestas.jsonl", encoding="utf-8") as f:
         answers = [r for r in map(json.loads, f) if "error" not in r]
     out = args.dir / "juicios.jsonl"

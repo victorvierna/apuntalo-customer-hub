@@ -212,7 +212,11 @@ def machine() -> dict:
         (l.split(":", 1)[1].strip() for l in Path("/proc/cpuinfo").read_text().splitlines() if l.startswith("model name")),
         platform.processor(),
     )
-    return {"cpu": cpu, "gpu": gpu or "ninguna", "ollama": ollama("/api/version")["version"], "python": platform.python_version()}
+    try:
+        version = ollama("/api/version")["version"]
+    except OSError:  # Ollama apagado: solo se usan modelos por API
+        version = None
+    return {"cpu": cpu, "gpu": gpu or "ninguna", "ollama": version, "python": platform.python_version()}
 
 
 def write_reports(rows: list[dict], questions: list[dict], infos: dict, env: dict, args) -> None:

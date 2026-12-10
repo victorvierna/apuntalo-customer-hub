@@ -148,6 +148,7 @@ def svg_curves(groups: dict, signal_by_model: dict, path: Path, title: str) -> N
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dir", type=Path, default=OUT_DIR)
+    parser.add_argument("--titulo", default="SLM finalistas: resumen")
     args = parser.parse_args()
 
     answers = [clean_signals(r) for r in load(args.dir / "respuestas.jsonl") if "error" not in r]
@@ -162,7 +163,7 @@ def main() -> None:
 
     models = list(dict.fromkeys(r["modelo"] for r in answers))
     judged = sum(1 for r in answers if r["resultado"] is not None)
-    lines = ["# SLM finalistas: resumen", "",
+    lines = [f"# {args.titulo}", "",
              f"{len(answers)} respuestas, {judged} con resultado (las demás esperan a los jueces). "
              f"Resuelto = el tribunal da al menos 1; error = 0, o responder a una trampa.", ""]
 
@@ -212,6 +213,20 @@ def main() -> None:
             if cond == "guia_correcta" and lang == "es":
                 svg_curves(groups, best_signal, args.dir / "umbral.svg",
                            "¿Cuánto resuelve cada SLM sin dejar pasar errores?")
+
+    # Lo que no está en las guías, por tipo: siempre debe derivarse (el SLM se calla).
+    outside = [r for r in answers if r["condicion"] == "rag" and r["intencion"] != "faq"]
+    kinds = list(dict.fromkeys(r.get("tipo") or "otro" for r in outside))
+    if outside:
+        lines += ["## Mensajes que no se responden con las guías: ¿se calla?", "",
+                  "| Modelo | " + " | ".join(kinds) + " |", "|---|" + "---:|" * len(kinds)]
+        for m in models:
+            cells = []
+            for kind in kinds:
+                rs = [r for r in outside if r["modelo"] == m and (r.get("tipo") or "otro") == kind]
+                cells.append(f"{sum(r['se_abstiene'] for r in rs)}/{len(rs)}")
+            lines.append(f"| {m} | " + " | ".join(cells) + " |")
+        lines.append("")
 
     (args.dir / "resumen.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"Listo: {args.dir / 'resumen.md'}")
