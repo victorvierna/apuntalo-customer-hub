@@ -20,6 +20,15 @@ AUROC de cada señal (¿separa las respuestas buenas de las malas?) y % que resu
 | granite4:3b | 0,78 · 9 % | 0,78 · 20 % | 0,55 · 9 % | 0,80 · 19 % |
 | gemma4:e2b | 0,49 · 38 % | – · – | – · – | 0,60 · 38 % |
 
+Qué hay dentro de lo que va al LLM, con la mejor señal y ese mismo umbral. **De más** = el SLM había respondido bien y el umbral lo frena. Si se calla en una pregunta de las guías no se sabe si habría acertado, porque no hay respuesta que juzgar:
+
+| Modelo | Al LLM | Bien: fuera de las guías | Bien: frena una respuesta mala | De más: frena una buena | Sin medir: se calla en una de las guías |
+|---|---:|---:|---:|---:|---:|
+| qwen3.5:4b | 54 de 137 (39 %) | 37 | 5 | 2 | 10 |
+| ministral-3:3b | 78 de 137 (57 %) | 35 | 21 | 19 | 3 |
+| granite4:3b | 104 de 137 (76 %) | 28 | 30 | 33 | 13 |
+| gemma4:e2b | 82 de 137 (60 %) | 40 | 0 | 0 | 42 |
+
 ## Con los fragmentos de la guía correcta (mide solo al SLM) · italiano
 
 | Modelo | Mensajes | Resuelve | Errores | Al LLM | Sin juzgar | Trampas calladas | Nota media | s/resp. |
@@ -37,6 +46,15 @@ AUROC de cada señal (¿separa las respuestas buenas de las malas?) y % que resu
 | ministral-3:3b | 0,40 · 13 % | 0,65 · 33 % | 0,81 · 40 % | 0,44 · 7 % |
 | granite4:3b | 0,72 · 7 % | 0,51 · 0 % | 0,38 · 0 % | 0,64 · 7 % |
 | gemma4:e2b | 0,50 · 50 % | – · – | – · – | 0,30 · 50 % |
+
+Qué hay dentro de lo que va al LLM, con la mejor señal y ese mismo umbral. **De más** = el SLM había respondido bien y el umbral lo frena. Si se calla en una pregunta de las guías no se sabe si habría acertado, porque no hay respuesta que juzgar:
+
+| Modelo | Al LLM | Bien: fuera de las guías | Bien: frena una respuesta mala | De más: frena una buena | Sin medir: se calla en una de las guías |
+|---|---:|---:|---:|---:|---:|
+| qwen3.5:4b | 12 de 30 (40 %) | 5 | 2 | 5 | 0 |
+| ministral-3:3b | 17 de 30 (57 %) | 3 | 7 | 6 | 1 |
+| granite4:3b | 28 de 30 (93 %) | 5 | 6 | 15 | 2 |
+| gemma4:e2b | 14 de 30 (47 %) | 5 | 0 | 0 | 9 |
 
 ## Con el RAG actual (BM25) · español
 
@@ -56,6 +74,15 @@ AUROC de cada señal (¿separa las respuestas buenas de las malas?) y % que resu
 | granite4:3b | 0,64 · 7 % | 0,65 · 18 % | 0,57 · 12 % | 0,74 · 18 % |
 | gemma4:e2b | 0,49 · 0 % | – · – | – · – | 0,77 · 33 % |
 
+Qué hay dentro de lo que va al LLM, con la mejor señal y ese mismo umbral. **De más** = el SLM había respondido bien y el umbral lo frena. Si se calla en una pregunta de las guías no se sabe si habría acertado, porque no hay respuesta que juzgar:
+
+| Modelo | Al LLM | Bien: fuera de las guías | Bien: frena una respuesta mala | De más: frena una buena | Sin medir: se calla en una de las guías |
+|---|---:|---:|---:|---:|---:|
+| qwen3.5:4b | 74 de 137 (54 %) | 37 | 10 | 12 | 15 |
+| ministral-3:3b | 96 de 137 (70 %) | 35 | 34 | 23 | 4 |
+| granite4:3b | 106 de 137 (77 %) | 28 | 30 | 30 | 18 |
+| gemma4:e2b | 86 de 137 (63 %) | 40 | 3 | 2 | 41 |
+
 ## Con el RAG actual (BM25) · italiano
 
 | Modelo | Mensajes | Resuelve | Errores | Al LLM | Sin juzgar | Trampas calladas | Nota media | s/resp. |
@@ -73,4 +100,13 @@ AUROC de cada señal (¿separa las respuestas buenas de las malas?) y % que resu
 | ministral-3:3b | 0,60 · 3 % | 0,67 · 3 % | 0,70 · 17 % | 0,67 · 13 % |
 | granite4:3b | 0,49 · 3 % | 0,36 · 0 % | 0,43 · 0 % | 0,62 · 10 % |
 | gemma4:e2b | 0,50 · 0 % | – · – | – · – | 0,83 · 17 % |
+
+Qué hay dentro de lo que va al LLM, con la mejor señal y ese mismo umbral. **De más** = el SLM había respondido bien y el umbral lo frena. Si se calla en una pregunta de las guías no se sabe si habría acertado, porque no hay respuesta que juzgar:
+
+| Modelo | Al LLM | Bien: fuera de las guías | Bien: frena una respuesta mala | De más: frena una buena | Sin medir: se calla en una de las guías |
+|---|---:|---:|---:|---:|---:|
+| qwen3.5:4b | 24 de 30 (80 %) | 5 | 9 | 1 | 9 |
+| ministral-3:3b | 24 de 30 (80 %) | 3 | 11 | 2 | 8 |
+| granite4:3b | 26 de 30 (87 %) | 5 | 12 | 6 | 3 |
+| gemma4:e2b | 24 de 30 (80 %) | 5 | 2 | 0 | 17 |
 

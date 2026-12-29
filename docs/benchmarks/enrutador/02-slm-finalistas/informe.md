@@ -149,6 +149,46 @@ jueces (0,19 $). Resultados en `prompt-v2/` (`comparacion.md`, `comparacion-prom
 - Con 97 preguntas, pasar de 8 a 6 errores no es significativo por sí solo; lo que sí es claro es el
   cambio de comportamiento en las ambiguas (0/9 → 6/9). Se confirmará con los mensajes de Bárbara.
 
+## ¿Se deriva al LLM más de lo necesario? (2026-12-29)
+
+Pregunta de Víctor en la PR #27: si el SLM deriva muchos mensajes, ¿en cuántos habría fallado de
+verdad? Aquí se abre el grupo "al LLM" de `qwen3.5:4b` con el prompt v2, en español (137 mensajes),
+con la verificación sí/no y el umbral que deja ≤ 5 % de errores. No hay llamadas nuevas a ningún
+modelo: sale de las mismas respuestas y juicios (`prompt-v2/resumen.md`).
+
+| De lo que va al LLM | Guía correcta | RAG actual (BM25) |
+|---|---:|---:|
+| Bien derivado: no está en las guías y el SLM se calla | 36 | 36 |
+| Bien derivado: el umbral frena una respuesta mala | 4 | 14 |
+| **Derivado de más: el umbral frena una respuesta buena** | **1** | **12** |
+| Sin medir: el SLM se calla en una pregunta de las guías | 8 | 9 |
+| **Total** | **49 (36 %)** | **71 (52 %)** |
+
+**En qué fallaría si no derivase** (ejemplos con el RAG actual):
+
+| Caso | Pregunta | Qué habría respondido | P(sí) |
+|---|---|---|---:|
+| ENR-0004 | "¿Eliminar una agenda conserva sus citas?" | Que sí; en realidad se eliminan | 0,20 |
+| ENR-0113 | "Uso el calendario de iPhone (iCloud), ¿se puede conectar?" | Que sí, con los pasos de Google Calendar | 0,03 |
+| ENR-0002 | "¿Crear una agenda da acceso automáticamente a mi compañera?" | Que no, pero con una ruta equivocada | 0,65 |
+
+Lo que se ve:
+
+1. **Con la guía correcta casi no se deriva de más:** 1 mensaje de 137.
+2. **Con el RAG actual sí:** el umbral frena 12 buenas para parar 14 malas. Cuando la búsqueda trae
+   fragmentos peores, la verificación distingue peor. Aun así, 11 de esas 12 tenían un 1 sobre 2
+   (respuesta útil pero incompleta); solo una era completa.
+3. **La mayor parte de lo derivado no depende del umbral:** 36 mensajes no están en las guías. Este
+   dataset tiene muchos a propósito (40 de 137), así que el 36 % y el 52 % no son el porcentaje que
+   se derivaría con clientes reales.
+
+Límites de esta medida:
+
+- El umbral se elige y se mide con los mismos mensajes, así que el resultado es algo optimista.
+- Para saber si el SLM habría acertado en las 8-9 preguntas en las que se calla, habría que obligarle
+  a responder y pasar esas respuestas por los jueces.
+- Son los mensajes de la v1 del dataset, antes de quitar las trampas dudosas.
+
 ## Decisión (2026-12-01, aceptada por Dani; provisional hasta revisar el dataset)
 
 **SLM: `qwen3.5:4b` con el prompt v2 y la verificación sí/no como señal de confianza.** El límite de
