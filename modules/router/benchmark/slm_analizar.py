@@ -89,6 +89,19 @@ def best_coverage(points, max_error=MAX_ERROR):
     return max(ok, key=lambda p: p[1]) if ok else None
 
 
+def derived_breakdown(rows: list[dict], signal: str, threshold: float) -> dict[str, int]:
+    """Por qué va al LLM cada mensaje derivado, y si hacía falta derivarlo."""
+    abstained = [r for r in rows if r["se_abstiene"]]
+    cut = [r for r in rows if r["resultado"] in ("bien", "mal")
+           and (r[signal] if r[signal] is not None else 0) < threshold]
+    return {
+        "fuera_guias": sum(r["intencion"] != "faq" for r in abstained),
+        "frena_mal": sum(r["resultado"] == "mal" for r in cut),
+        "frena_bien": sum(r["resultado"] == "bien" for r in cut),
+        "calla_faq": sum(r["intencion"] == "faq" for r in abstained),
+    }
+
+
 def pct(x):
     return "–" if x is None else f"{100 * x:.0f} %"
 
@@ -182,6 +195,12 @@ def main() -> None:
             auc_lines = ["", "AUROC de cada señal (¿separa las respuestas buenas de las malas?) y % que resuelve el SLM "
                          f"con el mejor umbral que deja ≤ {MAX_ERROR * 100:.0f} % de errores:", "",
                          "| Modelo | " + " | ".join(SIGNALS.values()) + " |", "|---|" + "---|" * len(SIGNALS)]
+            derived_lines = ["", "Qué hay dentro de lo que va al LLM, con la mejor señal y ese mismo umbral. **De más** = el SLM "
+                             "había respondido bien y el umbral lo frena. Si se calla en una pregunta de las guías no se sabe "
+                             "si habría acertado, porque no hay respuesta que juzgar:", "",
+                             "| Modelo | Al LLM | Bien: fuera de las guías | Bien: frena una respuesta mala "
+                             "| De más: frena una buena | Sin medir: se calla en una de las guías |",
+                             "|---|---:|---:|---:|---:|---:|"]
             groups = {}
             for m in models:
                 rs = [r for r in sub if r["modelo"] == m]
@@ -198,18 +217,23 @@ def main() -> None:
                     f"| {sum(r['resultado'] is None for r in rs)} "
                     f"| {trap_text} "
                     f"| {num(statistics.mean(notes)) if notes else '–'} | {num(statistics.mean(r['segundos'] for r in rs), 1)} |")
-                cells, best = [], (None, -1)
+                cells, best = [], (None, -1, None)
                 for s in SIGNALS:
                     ans = [r for r in rs if r["resultado"] in ("bien", "mal") and r[s] is not None]
                     a = auroc([r[s] for r in ans if r["resultado"] == "bien"], [r[s] for r in ans if r["resultado"] == "mal"])
                     bc = best_coverage(curve(rs, s)) if ans else None
                     cells.append(f"{num(a)} · {pct(bc[1]) if bc else '–'}")
                     if bc and bc[1] > best[1]:
-                        best = (s, bc[1])
+                        best = (s, bc[1], bc[0])
                 if cond == "guia_correcta" and lang == "es" and best[0]:
                     best_signal[m] = best[0]
                 auc_lines.append(f"| {m} | " + " | ".join(cells) + " |")
-            lines += auc_lines + [""]
+                if best[0]:
+                    d = derived_breakdown(rs, best[0], best[2])
+                    total = sum(d.values())
+                    derived_lines.append(f"| {m} | {total} de {n} ({pct(total / n)}) | {d['fuera_guias']} | {d['frena_mal']} "
+                                         f"| {d['frena_bien']} | {d['calla_faq']} |")
+            lines += auc_lines + derived_lines + [""]
             if cond == "guia_correcta" and lang == "es":
                 svg_curves(groups, best_signal, args.dir / "umbral.svg",
                            "¿Cuánto resuelve cada SLM sin dejar pasar errores?")

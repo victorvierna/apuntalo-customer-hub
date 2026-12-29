@@ -76,15 +76,15 @@ Responde SOLO con JSON: {{"nota": 0, 1 o 2, "motivo": "una frase"}}"""
 ITALIAN_NOTE = "El cliente escribe en italiano: si la respuesta no está en italiano, la nota máxima es 1."
 
 
-def api_key() -> str:
-    if key := os.environ.get("OPENROUTER_API_KEY"):
+def api_key(name: str = "OPENROUTER_API_KEY") -> str:
+    if key := os.environ.get(name):
         return key
     path = REPO_ROOT / "env" / "apis.env"
     if path.exists():
         for line in path.read_text().splitlines():
-            if line.startswith("OPENROUTER_API_KEY="):
+            if line.startswith(f"{name}="):
                 return line.split("=", 1)[1].strip().strip('"')
-    raise SystemExit("Falta OPENROUTER_API_KEY (variable de entorno o env/apis.env).")
+    raise SystemExit(f"Falta {name} (variable de entorno o env/apis.env).")
 
 
 def call(url: str, body: dict, headers: dict, retries: int = 3) -> dict:

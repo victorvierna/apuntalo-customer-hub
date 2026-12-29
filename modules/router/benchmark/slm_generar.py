@@ -9,6 +9,10 @@ Un modelo con ``/`` en el nombre (``qwen/qwen3.8-27b``) se llama por OpenRouter 
 Ollama, con un único proveedor fijo (``--provider``) y sin modo "pensar". La clave se lee
 igual que en ``slm_juzgar`` (``OPENROUTER_API_KEY`` o ``env/apis.env``).
 
+Un modelo que acaba en ``@gohan`` (``qwen4-32b-moe@gohan``) se llama por la API del servidor de
+Víctor (``VICTOR_LLM_URL`` y ``VICTOR_LLM_API_KEY``). Esa API solo devuelve el texto: no hay
+probabilidades (ni de tokens ni de la verificación) y no deja fijar la temperatura ni la semilla.
+
 Lee ``data/faqs/evaluacion-enrutador/mensajes.jsonl`` (las ``faq`` y las
 ``out_of_faq``: trampas, inyecciones y quejas; las ``request`` y ``social`` no llegan nunca al SLM) y guarda una
 fila por modelo, mensaje y condición en
@@ -124,8 +128,12 @@ def load_gold() -> dict:
     return gold
 
 
+def is_gohan(model: str) -> bool:
+    return model.endswith("@gohan")
+
+
 def is_api(model: str) -> bool:
-    return "/" in model
+    return "/" in model or is_gohan(model)
 
 
 def format_hits(chunks) -> str:
@@ -179,8 +187,25 @@ def chat_openrouter(model: str, messages: list[dict], num_predict: int, top_logp
     }
 
 
+def chat_gohan(messages: list[dict], num_predict: int) -> dict:
+    """Llama al servidor de Víctor y devuelve la respuesta con la misma forma que Ollama."""
+    from modules.router.benchmark.slm_juzgar import api_key, call
+
+    system, first, *rest = messages
+    # La API no admite turnos: en la verificación, la conversación va como texto en una sola entrada.
+    names = {"user": "Usuario", "assistant": "Tu respuesta anterior"}
+    text = "\n\n".join([first["content"], *(f"{names[m['role']]}:\n{m['content']}" for m in rest)])
+    # Si la respuesta no cabe en max_tokens, la API devuelve un error 502 en vez de cortarla. En la
+    # verificación el modelo a veces añade "CONFIANZA: 1" detrás del sí o no: se pide un mínimo de 100.
+    body = {"system": system["content"], "input": text, "max_tokens": max(num_predict, 100)}
+    r = call(api_key("VICTOR_LLM_URL"), body, {"Authorization": f"Bearer {api_key('VICTOR_LLM_API_KEY')}"})
+    return {"message": {"content": r["text"]}, "proveedor": "gohan", "coste": 0}
+
+
 def chat(model: str, messages: list[dict], num_ctx: int, num_predict: int, top_logprobs: int = 0,
          provider: str | None = None) -> dict:
+    if is_gohan(model):
+        return chat_gohan(messages, num_predict)
     if is_api(model):
         return chat_openrouter(model, messages, num_predict, top_logprobs, provider)
     body = {
@@ -293,7 +318,9 @@ def main() -> None:
         for model in args.models:
             pending = [c for c in cases if (model, c["id"], c["condicion"]) not in done]
             print(f"\n== {model}: {len(pending)} pendientes")
-            if is_api(model):
+            if is_gohan(model):
+                meta["modelos"][model] = {"via": "gohan", "temperatura": "no se puede fijar", "entorno": env}
+            elif is_api(model):
                 meta["modelos"][model] = {"via": "openrouter", "proveedor": args.provider, "entorno": env}
             else:
                 meta["modelos"][model] = model_info(model) | {"via": "ollama", "entorno": env}
