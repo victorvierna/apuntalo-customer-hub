@@ -1,0 +1,47 @@
+{
+  "entorno": {
+    "cpu": "AMD Ryzen 7 5800H with Radeon Graphics",
+    "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU, 6144 MiB",
+    "ollama": "0.40.7",
+    "python": "3.14.8",
+    "fecha": "2026-11-30 20:32 UTC"
+  },
+  "k": 3,
+  "num_ctx": 8192,
+  "system_prompt": "Eres el asistente de ayuda de Apúntalo, una aplicación de reservas y citas.\nResponde en el mismo idioma en que escribe el cliente (español o italiano), de forma breve y clara.\nUsa SOLO la información de los fragmentos que te doy. No uses nada que no esté en ellos.\nSi los fragmentos no responden a la pregunta, escribe solo NO_LO_SE.\nSi la pregunta es ambigua, haz una pregunta corta para aclararla.\nEn la última línea escribe siempre CONFIANZA: y un número de 0 a 1 que diga lo seguro que estás de que tu respuesta es correcta y está en los fragmentos.",
+  "verificacion": "¿Tu respuesta anterior está respaldada por los fragmentos? Contesta solo: sí o no.",
+  "modelos": {
+    "qwen3.5:4b": {
+      "familia": "qwen35",
+      "parametros": "4.2B",
+      "cuantizacion": "Q4_K_M",
+      "digest": "d8b0f5e9760c",
+      "tamano_gb": 3.32,
+      "gpu": "100 % GPU"
+    },
+    "ministral-3:3b": {
+      "familia": "mistral3",
+      "parametros": "3.8B",
+      "cuantizacion": "Q4_K_M",
+      "digest": "f04aa1c738f6",
+      "tamano_gb": 2.95,
+      "gpu": "100 % GPU"
+    },
+    "granite4:3b": {
+      "familia": "granite",
+      "parametros": "3.4B",
+      "cuantizacion": "Q4_K_M",
+      "digest": "89962fcc7523",
+      "tamano_gb": 2.1,
+      "gpu": "100 % GPU"
+    },
+    "gemma4:e2b": {
+      "familia": "gemma4",
+      "parametros": "4.6B",
+      "cuantizacion": "Q4_K_M",
+      "digest": "b37049369adf",
+      "tamano_gb": 4.59,
+      "gpu": "100 % GPU"
+    }
+  }
+}
