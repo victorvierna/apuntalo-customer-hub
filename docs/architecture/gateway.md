@@ -447,8 +447,9 @@ El lector que encola es `modules/channels/instagram/poller.py` (`poll_once()`), 
 en `docs/modules/instagram.md`.
 
 **Pendiente, en otras PR:**
-- `shared/types/routing.py` con `RouteRequest` y `RouteDecision` (sección 7), junto con el
-  enrutador. Mientras no exista, las ráfagas aceptadas quedan como procesamientos abiertos.
+- Conectar el gateway con el enrutador (`docs/modules/router.md`), que ya existe en una primera
+  versión más simple que la sección 7. Mientras tanto, las ráfagas aceptadas quedan como
+  procesamientos abiertos.
 - Cómo se arrancan el lector y el gateway (decisión abierta 1). Hoy solo existen
   `poll_once()` y `run_once()`.
 

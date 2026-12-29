@@ -38,7 +38,8 @@ necesite intervención humana se deriva a Bárbara (equipo de Apúntalo).
   - `platform/` — dashboard interno: bandeja de conversaciones y gestión de la derivación.
   - `rag/` — busca en `data/faqs/ayuda/` la información para responder; si no la encuentra, devuelve
     vacío. Documentado en `docs/modules/rag.md`.
-  - `router/` — escoge el mejor modelo para contestar según la entrada.
+  - `router/` — escoge el mejor modelo para contestar según la entrada. Documentado en
+    `docs/modules/router.md`.
 - `shared/` — código usado por 2 o más módulos: `config/`, `db/`, `types/`, `utils/`.
   - `db/` — acceso a la base de datos SQLite: todo el SQL va aquí. `init_db.py` crea el esquema;
     `connection.py` abre la conexión (`connect()`), agrupa escrituras (`transaction()`) y da el
@@ -61,6 +62,8 @@ necesite intervención humana se deriva a Bárbara (equipo de Apúntalo).
 - Instalar instagram-cli con nuestro parche: `modules/channels/instagram/install.sh`.
 - Evaluar la búsqueda del RAG: `uv run python -m modules.rag.evaluate` (`--mode bm25|embeddings|hybrid`,
   `--failures` para ver los fallos).
+- Probar el enrutador desde la terminal: `uv run python -m modules.router` (necesita las claves
+  `VICTOR_LLM_*` en `env/apis.env`; nunca con mensajes de clientes reales).
 - Criba de SLM del enrutador: `python -m modules.router.benchmark.criba_slm` (necesita `ollama serve`).
 - TODO: el resto (instalación, ejecución) está pendiente. No inventes esos comandos.
 
