@@ -5,8 +5,16 @@ Uso (desde la raíz del repo, con ``ollama serve`` en marcha)::
     python -m modules.router.benchmark.slm_generar
     python -m modules.router.benchmark.slm_generar --models qwen3.5:4b --limit 5   # prueba rápida
 
+Un modelo con ``/`` en el nombre (``qwen/qwen3.8-27b``) se llama por OpenRouter en vez de
+Ollama, con un único proveedor fijo (``--provider``) y sin modo "pensar". La clave se lee
+igual que en ``slm_juzgar`` (``OPENROUTER_API_KEY`` o ``env/apis.env``).
+
+Un modelo que acaba en ``@gohan`` (``qwen4-32b-moe@gohan``) se llama por la API del servidor de
+Víctor (``VICTOR_LLM_URL`` y ``VICTOR_LLM_API_KEY``). Esa API solo devuelve el texto: no hay
+probabilidades (ni de tokens ni de la verificación) y no deja fijar la temperatura ni la semilla.
+
 Lee ``data/faqs/evaluacion-enrutador/mensajes.jsonl`` (las ``faq`` y las
-trampas ``out_of_faq``; las ``request`` no llegan nunca al SLM) y guarda una
+``out_of_faq``: trampas, inyecciones y quejas; las ``request`` y ``social`` no llegan nunca al SLM) y guarda una
 fila por modelo, mensaje y condición en
 ``docs/benchmarks/enrutador/02-slm-finalistas/respuestas.jsonl``.
 
@@ -33,6 +41,7 @@ Solo usa la librería estándar.
 import argparse
 import json
 import math
+import os
 import posixpath
 import re
 import time
@@ -53,6 +62,9 @@ from modules.router.benchmark.criba_slm import (
 
 DATASET = REPO_ROOT / "data" / "faqs" / "evaluacion-enrutador" / "mensajes.jsonl"
 GOLD = REPO_ROOT / "data" / "faqs" / "evaluacion-ayuda" / "preguntas.jsonl"
+# Respuestas correctas de los mensajes escritos a mano (fuera de evaluacion-ayuda para no tocar la evaluación del RAG).
+GOLD_A_MANO = REPO_ROOT / "data" / "faqs" / "evaluacion-enrutador" / "respuestas-a-mano.jsonl"
+OPENROUTER = "https://openrouter.ai/api/v1/chat/completions"
 OUT_DIR = REPO_ROOT / "docs" / "benchmarks" / "enrutador" / "02-slm-finalistas"
 
 FINALISTS = ["qwen3.5:4b", "ministral-3:3b", "granite4:3b", "gemma4:e2b"]
@@ -105,12 +117,23 @@ NO = {"no", "n"}
 def load_messages() -> list[dict]:
     with open(DATASET, encoding="utf-8") as f:
         rows = [json.loads(line) for line in f]
-    return [r for r in rows if r["intencion"] == "faq" or r.get("tipo") == "trampa"]
+    return [r for r in rows if r["intencion"] in ("faq", "out_of_faq")]
 
 
 def load_gold() -> dict:
-    with open(GOLD, encoding="utf-8") as f:
-        return {q["id"]: q for q in map(json.loads, f)}
+    gold = {}
+    for path in (GOLD, GOLD_A_MANO):
+        with open(path, encoding="utf-8") as f:
+            gold |= {q["id"]: q for q in map(json.loads, f)}
+    return gold
+
+
+def is_gohan(model: str) -> bool:
+    return model.endswith("@gohan")
+
+
+def is_api(model: str) -> bool:
+    return "/" in model or is_gohan(model)
 
 
 def format_hits(chunks) -> str:
@@ -141,7 +164,50 @@ def build_cases(k: int) -> list[dict]:
     return cases
 
 
-def chat(model: str, messages: list[dict], num_ctx: int, num_predict: int, top_logprobs: int = 0) -> dict:
+def chat_openrouter(model: str, messages: list[dict], num_predict: int, top_logprobs: int, provider: str) -> dict:
+    """Llama por OpenRouter y devuelve la respuesta con la misma forma que Ollama."""
+    from modules.router.benchmark.slm_juzgar import api_key, call
+
+    body = {
+        "model": model, "messages": messages, "temperature": 0, "seed": 0, "max_tokens": num_predict,
+        "logprobs": True, "top_logprobs": top_logprobs or 1, "reasoning": {"enabled": False}, "usage": {"include": True},
+        "provider": {"only": [provider], "allow_fallbacks": False, "require_parameters": True},
+    }
+    r = call(OPENROUTER, body, {"Authorization": f"Bearer {api_key()}", "X-Title": "TFG benchmark enrutador"})
+    if "choices" not in r:
+        raise RuntimeError(str(r.get("error", r))[:300])
+    choice, usage = r["choices"][0], r.get("usage", {})
+    return {
+        "message": {"content": choice["message"].get("content") or ""},
+        "logprobs": (choice.get("logprobs") or {}).get("content") or [],
+        "prompt_eval_count": usage.get("prompt_tokens"),
+        "eval_count": usage.get("completion_tokens"),
+        "proveedor": r.get("provider"),
+        "coste": usage.get("cost"),
+    }
+
+
+def chat_gohan(messages: list[dict], num_predict: int) -> dict:
+    """Llama al servidor de Víctor y devuelve la respuesta con la misma forma que Ollama."""
+    from modules.router.benchmark.slm_juzgar import api_key, call
+
+    system, first, *rest = messages
+    # La API no admite turnos: en la verificación, la conversación va como texto en una sola entrada.
+    names = {"user": "Usuario", "assistant": "Tu respuesta anterior"}
+    text = "\n\n".join([first["content"], *(f"{names[m['role']]}:\n{m['content']}" for m in rest)])
+    # Si la respuesta no cabe en max_tokens, la API devuelve un error 502 en vez de cortarla. En la
+    # verificación el modelo a veces añade "CONFIANZA: 1" detrás del sí o no: se pide un mínimo de 100.
+    body = {"system": system["content"], "input": text, "max_tokens": max(num_predict, 100)}
+    r = call(api_key("VICTOR_LLM_URL"), body, {"Authorization": f"Bearer {api_key('VICTOR_LLM_API_KEY')}"})
+    return {"message": {"content": r["text"]}, "proveedor": "gohan", "coste": 0}
+
+
+def chat(model: str, messages: list[dict], num_ctx: int, num_predict: int, top_logprobs: int = 0,
+         provider: str | None = None) -> dict:
+    if is_gohan(model):
+        return chat_gohan(messages, num_predict)
+    if is_api(model):
+        return chat_openrouter(model, messages, num_predict, top_logprobs, provider)
     body = {
         "model": model, "stream": False, "think": False, "logprobs": True, "messages": messages,
         "options": {"temperature": 0, "seed": 0, "num_ctx": num_ctx, "num_predict": num_predict},
@@ -189,21 +255,23 @@ def p_yes(answer: dict) -> float | None:
     return None
 
 
-def run_case(model: str, case: dict, num_ctx: int, system_prompt: str = SYSTEM_PROMPT) -> dict:
+def run_case(model: str, case: dict, num_ctx: int, system_prompt: str = SYSTEM_PROMPT, provider: str | None = None) -> dict:
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": f"Fragmentos:\n{case['contexto']}\n\nPregunta: {case['texto']}"},
     ]
     t = time.perf_counter()
-    answer = chat(model, messages, num_ctx, num_predict=400)
+    answer = chat(model, messages, num_ctx, num_predict=400, provider=provider)
     seconds = time.perf_counter() - t
     text = answer["message"]["content"].strip()
     probs = answer_token_probs(answer.get("logprobs") or [])
     verify = chat(model, messages + [{"role": "assistant", "content": text}, {"role": "user", "content": VERIFY_PROMPT}],
-                  num_ctx, num_predict=3, top_logprobs=10)
+                  num_ctx, num_predict=3, top_logprobs=10, provider=provider)
     conf = _CONF.search(text)
     eval_s = answer.get("eval_duration", 0) / 1e9
-    return {
+    api = {"proveedor": answer["proveedor"], "coste_usd": round((answer["coste"] or 0) + (verify.get("coste") or 0), 6)} \
+        if is_api(model) else {}
+    return api | {
         "respuesta": text,
         "se_abstiene": bool(ABSTAIN_START.search(text)),
         "confianza_dicha": float(conf.group(1).replace(",", ".")) if conf else None,
@@ -226,6 +294,7 @@ def main() -> None:
     parser.add_argument("--limit", type=int, help="solo los N primeros casos (para probar)")
     parser.add_argument("--out", type=Path, default=OUT_DIR)
     parser.add_argument("--prompt", choices=PROMPTS, default="v1", help="versión del system prompt")
+    parser.add_argument("--provider", default="parasail/fp8", help="proveedor fijo de OpenRouter para los modelos por API")
     args = parser.parse_args()
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -238,30 +307,41 @@ def main() -> None:
     cases = build_cases(args.k)[: args.limit]
     env = machine() | {"fecha": datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")}
     print(f"{len(cases)} casos × {len(args.models)} modelos · ya hechos: {len(done)}")
+    if os.path.exists(args.out / "generacion.json"):  # varias tandas en la misma carpeta (local + API)
+        old = json.loads((args.out / "generacion.json").read_text(encoding="utf-8"))
+    else:
+        old = {"modelos": {}}
     meta = {"entorno": env, "k": args.k, "num_ctx": args.num_ctx, "prompt": args.prompt, "system_prompt": PROMPTS[args.prompt],
-            "verificacion": VERIFY_PROMPT, "modelos": {}}
+            "verificacion": VERIFY_PROMPT, "modelos": old["modelos"]}
 
     with open(out, "a", encoding="utf-8") as f:
         for model in args.models:
             pending = [c for c in cases if (model, c["id"], c["condicion"]) not in done]
             print(f"\n== {model}: {len(pending)} pendientes")
-            meta["modelos"][model] = model_info(model)
+            if is_gohan(model):
+                meta["modelos"][model] = {"via": "gohan", "temperatura": "no se puede fijar", "entorno": env}
+            elif is_api(model):
+                meta["modelos"][model] = {"via": "openrouter", "proveedor": args.provider, "entorno": env}
+            else:
+                meta["modelos"][model] = model_info(model) | {"via": "ollama", "entorno": env}
             if not pending:
                 continue
-            unload_all()
-            chat(model, [{"role": "user", "content": "hola"}], args.num_ctx, num_predict=1)  # carga el modelo
-            meta["modelos"][model]["gpu"] = gpu_share(model)
+            if not is_api(model):
+                unload_all()
+                chat(model, [{"role": "user", "content": "hola"}], args.num_ctx, num_predict=1)  # carga el modelo
+                meta["modelos"][model]["gpu"] = gpu_share(model)
             for i, case in enumerate(pending, 1):
                 row = {"modelo": model} | {k: v for k, v in case.items() if k != "contexto"}
                 try:
-                    row |= run_case(model, case, args.num_ctx, PROMPTS[args.prompt])
+                    row |= run_case(model, case, args.num_ctx, PROMPTS[args.prompt], args.provider)
                 except Exception as e:  # se apunta y se sigue; al relanzar se reintenta
                     row["error"] = str(e)
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
                 f.flush()
                 if i % 20 == 0 or i == len(pending):
                     print(f"   {i}/{len(pending)}")
-    unload_all()
+    if not all(map(is_api, args.models)):
+        unload_all()
     (args.out / "generacion.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"\nListo: {out}")
 
